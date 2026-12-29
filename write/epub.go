@@ -29,7 +29,8 @@ func Heading(c Chapter, i int) string {
 const bookCSS = `body{margin:5%;line-height:1.5}h1,h2{text-align:center;line-height:1.25}h1{margin:2em 0 1.5em}
 p{margin:0;text-indent:1.3em}h1+p,h2+p,hr+p,figure+p,blockquote+p{text-indent:0}p.center{text-align:center;text-indent:0}
 hr{border:0;text-align:center;margin:1.4em 0}hr::before{content:"* * *"}figure{margin:1.2em 0;text-align:center}figure img{max-width:100%}
-figcaption{font-size:.85em}.notes{margin-top:2.5em;font-size:.9em}.notes p{text-indent:0;margin:.5em 0}.title{text-align:center;margin-top:30%}.title p{text-indent:0}`
+figcaption{font-size:.85em}.notes{margin-top:2.5em;font-size:.9em}.notes p{text-indent:0;margin:.5em 0}.title{text-align:center;margin-top:30%}.title p{text-indent:0}
+nav ol{list-style:none;margin:0;padding:0}nav li{margin:.7em 0}nav a{color:inherit;text-decoration:none}`
 
 // Export writes the novel as an EPUB. pic finds a picture by its id.
 func (d *Desk) Export(id, dst string, pic func(string) (Pic, bool)) (err error) {
@@ -109,8 +110,8 @@ func (d *Desk) Export(id, dst string, pic func(string) (Pic, bool)) (err error) 
 	for i, f := range files {
 		fmt.Fprintf(&man, `<item id="c%d" href="%s" media-type="application/xhtml+xml"/>`+"\n", i, f.name)
 		fmt.Fprintf(&spine, `<itemref idref="c%d"/>`, i)
-		if i == 0 && len(files) > 2 { // the contents page follows the title page
-			spine.WriteString(`<itemref idref="nav"/>`)
+		if i == 0 && len(files) > 2 {
+			spine.WriteString(`<itemref idref="nav"/>`) // the contents page, after the title
 		}
 		if i > 0 {
 			fmt.Fprintf(&nav, `<li><a href="%s">%s</a></li>`+"\n", f.name, e(f.title))

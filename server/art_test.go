@@ -139,7 +139,7 @@ func TestCovers(t *testing.T) {
 	b, err := c.s.book(id)
 	must(t, err)
 	t.Cleanup(b.Close) // replaced books stay open for a while, and Windows cannot delete those
-	req := map[string]any{"b": id, "cover": true, "letters": true, "style": "ink", "extra": "a red moon", "tool": "codex"}
+	req := map[string]any{"b": id, "cover": true, "words": true, "shape": "tall", "style": "ink", "extra": "a red moon", "tool": "codex"}
 	must(t, c.call("/api/art/draw", req, nil))
 	var st artState
 	for range 200 {
@@ -162,12 +162,12 @@ func TestCovers(t *testing.T) {
 	if b.Own.Cover {
 		t.Fatal("the cover changed by itself")
 	}
-	must(t, c.call("/api/refine/cover", map[string]any{"b": id, "pic": st.Picture}, nil))
+	must(t, c.call("/api/refine/cover", map[string]any{"b": id, "art": st.Picture}, nil))
 	if b, err = c.s.book(id); err != nil || !b.Own.Cover {
 		t.Fatal("the cover was not saved", err)
 	}
 	t.Cleanup(b.Close)
-	if c.call("/api/refine/cover", map[string]any{"b": id, "pic": "../x"}, nil) == nil {
+	if c.call("/api/refine/cover", map[string]any{"b": id, "art": "../x"}, nil) == nil {
 		t.Fatal("took a picture that does not exist")
 	}
 	must(t, c.call("/api/refine/cover", map[string]any{"b": id}, nil))
@@ -175,7 +175,7 @@ func TestCovers(t *testing.T) {
 		t.Fatal("the first cover did not come back")
 	}
 
-	req["letters"] = false
+	req["words"] = false
 	var p struct{ Prompt string }
 	must(t, c.call("/api/art/prompt", req, &p))
 	if strings.Contains(p.Prompt, "Write the title") || !strings.Contains(p.Prompt, "Do not put any words") {

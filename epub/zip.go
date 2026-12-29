@@ -360,3 +360,12 @@ func pack(zr *zip.Reader, loose []*zip.File) ([]byte, error) {
 }
 
 const looseTitle = "Tez Reader book"
+
+// Load opens an EPUB from memory, so its file can be replaced while it is read.
+func Load(data []byte, file string) (*Book, error) {
+	b, err := read(bytes.NewReader(data), int64(len(data)), io.NopCloser(nil))
+	if b != nil {
+		b.Path = file
+	}
+	return b, err
+}

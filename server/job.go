@@ -42,7 +42,7 @@ type job struct {
 	st     jobState
 	cancel context.CancelFunc
 	left   []int
-	wg     *sync.WaitGroup // the parts of the current run; a resumed job gets a new one
+	wg     *sync.WaitGroup // of the latest run
 }
 
 const groupSize = 9000
@@ -93,11 +93,11 @@ func (s *Server) startJob(r jobReq) error {
 func (s *Server) run(j *job) {
 	cfg, workers := s.aiConfig("")
 	ctx, cancel := context.WithCancel(context.Background())
-	wg := new(sync.WaitGroup)
 	j.mu.Lock()
-	j.wg = wg
 	j.st.Status, j.st.Error, j.st.Tool, j.st.Started = "running", "", cfg.Provider, time.Now().UnixMilli()
-	j.cancel = cancel
+	// A group of its own: the end of the last run may still be waiting on the old one.
+	wg := &sync.WaitGroup{}
+	j.cancel, j.wg = cancel, wg
 	j.mu.Unlock()
 	queue := make(chan int)
 	var failOnce sync.Once
@@ -339,6 +339,7 @@ func (s *Server) Stop() {
 	s.Voice.Stop()
 	s.stopDrawing()
 	s.stopEdit()
+	s.stopWeb()
 	defer s.copies.Wait()
 	_ = s.controlJob("cancel")
 	s.jobMu.Lock()

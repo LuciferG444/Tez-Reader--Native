@@ -5,6 +5,7 @@ $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $shots = "$root\build\shots"
 New-Item -ItemType Directory -Force $shots | Out-Null
 $env:TEZ_DATA = "$env:TEMP\tez-try"
+$env:TEZ_SITES = '1'
 $env:TEZ_STACKS = "$env:TEMP\tez-stacks.txt"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
@@ -70,6 +71,20 @@ function Click($x, $y) {
   [Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
 }
 Click 42 57
+
+# A novel from a link, from a stand-in site on this computer.
+$site = Start-Process "$root\build\testsite.exe" -PassThru -WindowStyle Hidden
+Set-Clipboard 'http://127.0.0.1:8099/fiction/77/harbour-lights'
+[System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 5; Shot '8-link'
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 12; Shot '9-got'
+$i = Get-ChildItem $env:TEZ_DATA -Recurse -Filter web.json | Get-Content -Raw | ConvertFrom-Json
+if ($i.chapters.Count -ne 30) { throw "got $($i.chapters.Count) of 30 chapters" }
+Invoke-RestMethod http://127.0.0.1:8099/more | Out-Null
+Click 27 15; Click 120 111; Start-Sleep 8; Shot '10-new'
+$i = Get-ChildItem $env:TEZ_DATA -Recurse -Filter web.json | Get-Content -Raw | ConvertFrom-Json
+if ($i.chapters.Count -ne 35) { throw "after new chapters came out there are $($i.chapters.Count), not 35" }
+Stop-Process $site
+
 Click 54 124
 [System.Windows.Forms.SendKeys]::SendWait('The Salt Road{ENTER}'); Start-Sleep 2
 foreach ($k in '"Eleven," she said.', '{ENTER}', '^{i}', 'Nobody', '^{i}', ' answered.') { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 200 }; Start-Sleep 2; Shot '6-writer'

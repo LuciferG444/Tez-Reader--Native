@@ -46,6 +46,7 @@ jobs:
       - uses: actions/download-artifact@v6
         with: { name: windows, path: build/bin }
       - run: go run ./build/testbook build/one.epub
+      - run: go build -o build/testsite.exe ./build/testsite
       - run: build/windows/try.ps1
       - uses: actions/upload-artifact@v5
         if: always()

@@ -62,6 +62,10 @@ func main() {
 	srv.PickOpen, srv.PickSave, srv.PickDir = pickOpen, pickSave, pickDir
 	srv.Show, srv.Browse = showFolder, browse
 	srv.CopyAll()
+	if os.Getenv("TEZ_SITES") != "" { // for tests, with a stand-in site on this computer
+		srv.Web.Local, srv.Web.Gap = true, 150*time.Millisecond
+	}
+	srv.StartWeb(15 * time.Second)
 	go func() {
 		if err := run(newUI(dir, srv, text.NewShaper(text.WithCollection(fonts()))), first); err != nil {
 			fatal(err)
@@ -101,6 +105,7 @@ func run(u *ui, first string) error {
 	onFile = open
 	u.refresh()
 	u.pollJob()
+	u.lookWeb()
 	if open(first); first == "" && u.set.Room == "writer" {
 		u.openWriter()
 	}

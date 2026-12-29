@@ -163,7 +163,7 @@ func (u *ui) setCover(id string, choice obj, said string) {
 func (u *ui) setOwnCover(id string, choice obj, said string) {
 	s := &u.cov
 	s.bad = ""
-	pic, _ := choice["pic"].(string)
+	pic, _ := choice["art"].(string)
 	if d, ok := choice["data"].([]byte); ok {
 		p, err := post[art.Picture](u.h, "/api/art/add", obj{"b": id, "cover": true, "tool": "manual", "data": base64.StdEncoding.EncodeToString(d)})
 		if err != nil {
@@ -199,7 +199,7 @@ func (u *ui) coverChoices(b store.Entry) []W {
 	if s.fresh != "" {
 		pic := s.fresh
 		l := []W{u.h3("Use this picture?"), u.note("The cover shows in your library and goes into exported copies of the novel."),
-			flow(8, u.btn("cv/use", "Use as cover", B{look: mainB, off: s.busy}, func() { u.setCover(id, obj{"pic": pic}, "The novel has a new cover.") }),
+			flow(8, u.btn("cv/use", "Use as cover", B{look: mainB, off: s.busy}, func() { u.setCover(id, obj{"art": pic}, "The novel has a new cover.") }),
 				u.btn("cv/no", "Discard", B{off: s.busy}, func() {
 					s.fresh = ""
 					bg(u, func() (none, error) { return post[none](u.h, "/api/art/delete", obj{"b": id, "id": pic}) }, nil)
@@ -235,7 +235,7 @@ func (u *ui) coverChoices(b store.Entry) []W {
 	l = append(l, u.hr(), u.h3("A cover made by AI"))
 	tool, cur, tools := u.drawers()
 	req := func() obj {
-		return obj{"b": id, "cover": true, "letters": u.set.CoverTitle, "extra": u.value("cover/extra"), "style": u.set.Style, "tool": tool}
+		return obj{"b": id, "cover": true, "words": u.set.CoverTitle, "shape": "tall", "extra": u.value("cover/extra"), "style": u.set.Style, "tool": tool}
 	}
 	l = append(l,
 		u.labeled("Style", u.pick("cv/style", styles, u.set.Style, func(v string) { u.set.Style = v; u.save() })),

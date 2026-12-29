@@ -12,6 +12,7 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 
 ### Reading
 - Opens **EPUB** and **PDF** files, and **ZIP** files that hold books. You can also drop a file on the window.
+- Gets a novel **from a link**. Paste the address of its page on a website, check the chapter list, and it becomes a book in your library. You can read while the rest comes in, and new chapters are added when they come out.
 - PDF novels are turned into normal flowing text with chapters.
 - Five themes, any of eight background and text colors, eight fonts, and your own text size, line spacing and width.
 - Search inside a novel, bookmarks, and notes on selected words.
@@ -106,12 +107,14 @@ It installs for you only and does not ask for an administrator. Uninstalling it 
 
 - Your original book files are never changed.
 - Books, notes and settings stay on your computer. Text is sent out only when you use an online AI tool, and then only the part you chose, with the names the app has collected for that novel.
+- Novels from a link are fetched straight from their site, one page at a time. Only chapters that anyone can open are fetched, and pages that a site closes to apps are left alone. Follow the rules of the site.
 - API keys are stored encrypted with your Windows sign-in.
 
 ## Known limits
 
 - Scanned PDFs are pictures of pages. They can be read, but translation, word fixes and the narrator need real text.
 - PDFs with complex layouts, such as columns or tables, may not convert cleanly.
+- Novels from a link work on sites whose pages hold the chapter list and the text. A site that needs a sign-in, or that checks for a real browser, does not work.
 - A book's own fonts and page design are not used. Headings, bold, italics, pictures and links are.
 
 ## Build it yourself
@@ -143,6 +146,7 @@ Everything is Go. The window and the text are drawn with [Gio](https://gioui.org
 | `ai/` | Talks to the AI tools |
 | `cast/` | Guesses who speaks each line |
 | `voice/` | Downloads and runs the offline voices |
+| `web/` | Gets novels from websites |
 | `store/` | Keeps the library, one folder per novel |
 | `server/` | Connects the app to everything above, inside the program. It opens no port |
 | `art/` | Asks the AI tools for pictures |

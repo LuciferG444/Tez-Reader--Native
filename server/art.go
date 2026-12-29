@@ -26,10 +26,9 @@ type drawReq struct {
 	Style  string `json:"style"`
 	Shape  string `json:"shape"`
 	Tool   string `json:"tool"`
+	Cover  bool   `json:"cover"` // the front cover, from what the novel is about
+	Words  bool   `json:"words"` // with cover: write the title on it
 	Scene  string `json:"scene"` // the words themselves, from the writing area
-
-	Cover   bool `json:"cover"`   // a front cover for the novel
-	Letters bool `json:"letters"` // with its title written on it
 }
 
 // artJob is the one picture being drawn, or the last one.
@@ -100,16 +99,20 @@ func (s *Server) drawing(v drawReq) (ai.Drawing, art.Picture, string, error) {
 	if err != nil {
 		return fail(err)
 	}
-	if v.Cover {
-		return s.coverDrawing(v, dir, text, a)
-	}
 	v.Who = strings.TrimSpace(v.Who)
 	r := art.Request{Title: title, Who: v.Who, Extra: v.Extra, Style: v.Style, Shape: v.Shape, Looks: a.Looks}
 	pic := art.Picture{Who: v.Who, Caption: v.Who, Ch: v.Ch, Tool: v.Tool}
 	if v.Ch < 0 || v.Ch >= len(text) {
 		return fail(errors.New("that chapter does not exist"))
 	}
-	if v.Who == "" && strings.TrimSpace(v.Scene) != "" {
+	if v.Cover {
+		pic = art.Picture{Caption: "Cover", Tool: v.Tool}
+		r.Cover, r.Words, r.Who, v.Who = true, v.Words, "", ""
+		r.By, r.Scene = s.aboutNovel(v.Book)
+		if strings.TrimSpace(r.Scene) == "" {
+			r.Scene = opening(text, 2500)
+		}
+	} else if v.Who == "" && strings.TrimSpace(v.Scene) != "" {
 		r.Scene = v.Scene
 	} else if v.Who == "" {
 		var l []string
@@ -148,31 +151,44 @@ func (s *Server) drawing(v drawReq) (ai.Drawing, art.Picture, string, error) {
 	return d, pic, dir, nil
 }
 
-// coverDrawing asks for a front cover, from the opening of a novel.
-func (s *Server) coverDrawing(v drawReq, dir string, text [][]string, a art.Album) (ai.Drawing, art.Picture, string, error) {
-	var title, author, start string
-	if write.ValidID(v.Book) {
-		n, err := s.Desk.Get(v.Book)
-		if err != nil {
-			return ai.Drawing{}, art.Picture{}, "", err
+// aboutNovel is the author and the summary of a novel, read or written here.
+func (s *Server) aboutNovel(id string) (author, about string) {
+	if write.ValidID(id) {
+		n, _ := s.Desk.Get(id)
+		return n.Author, n.About
+	}
+	b, err := s.book(id)
+	if err != nil {
+		return "", ""
+	}
+	return b.Author, b.About
+}
+
+// opening is the first story text of a novel. Short parts in front, such as a
+// title page, are left out when there is more.
+func opening(text [][]string, limit int) string {
+	start := 0
+	for i, ch := range text {
+		n := 0
+		for _, p := range ch {
+			n += len([]rune(p))
 		}
-		title, author, start = n.Title, n.Author, n.About
-		for _, ch := range text {
-			for _, p := range ch {
-				if len(start) < 5000 {
-					start = strings.TrimSpace(start + "\n" + p)
-				}
+		if i < 12 && n > 1500 {
+			start = i
+			break
+		}
+	}
+	var l []string
+	n := 0
+	for _, ch := range text[min(start, len(text)):] {
+		for _, p := range ch {
+			if t := epub.Squash(epub.Plain(p)); t != "" && n < limit {
+				l = append(l, t)
+				n += len([]rune(t))
 			}
 		}
-	} else {
-		b, err := s.book(v.Book)
-		if err != nil {
-			return ai.Drawing{}, art.Picture{}, "", err
-		}
-		title, author, start = b.Title, b.Author, opening(b, text, 5000)
 	}
-	r := art.Request{Title: title, Author: author, Scene: start, Extra: v.Extra, Style: v.Style, Looks: a.Looks, Cover: true, Letters: v.Letters}
-	return ai.Drawing{Prompt: art.Prompt(r), Shape: "tall"}, art.Picture{Caption: "Cover", Tool: v.Tool}, dir, nil
+	return strings.Join(l, "\n")
 }
 
 var looksRE = regexp.MustCompile(`(?i)\b(hair|eyes?|face|skin|tall|short|slim|slender|thin|muscular|beautiful|handsome|pretty|robes?|dress|dressed|wore|wearing|clothes|cloak|armou?r|uniform|scar|beard|old man|young|years old|looked like|appearance|figure|lips|horns?|wings?|ears?|tail)\b`)

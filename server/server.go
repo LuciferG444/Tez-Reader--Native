@@ -34,6 +34,7 @@ import (
 	"tezreader/rules"
 	"tezreader/store"
 	"tezreader/voice"
+	"tezreader/web"
 	"tezreader/write"
 )
 
@@ -45,6 +46,8 @@ type Settings struct {
 	URLs     map[string]string `json:"urls"`
 	Keys     map[string]string `json:"keys,omitempty"` // encrypted
 	Parallel int               `json:"parallel"`
+
+	NewChapters string `json:"newChapters,omitempty"` // add, tell or off
 }
 
 type Server struct {
@@ -86,6 +89,11 @@ type Server struct {
 	art   *artJob
 	Draw  func(context.Context, ai.Config, ai.Drawing) ([]byte, error)
 
+	Web   *web.Client
+	webMu sync.Mutex
+	web   webState
+	webWG sync.WaitGroup
+
 	jobMu sync.Mutex
 	job   *job
 }
@@ -94,7 +102,7 @@ type Server struct {
 // person chose, or lib.
 func New(dir, lib string, ui fs.FS) (*Server, error) {
 	pdf.CacheDir = filepath.Join(dir, "cache")
-	s := &Server{dir: dir, ui: ui, mux: http.NewServeMux(), open: map[string]*epub.Book{}, text: map[string][][]string{}, Complete: ai.Complete, Draw: ai.Draw, Voice: voice.NewHost(filepath.Join(dir, "voice"))}
+	s := &Server{dir: dir, ui: ui, mux: http.NewServeMux(), open: map[string]*epub.Book{}, text: map[string][][]string{}, Web: web.New(), Complete: ai.Complete, Draw: ai.Draw, Voice: voice.NewHost(filepath.Join(dir, "voice"))}
 	if err := store.Load(s.setPath(), &s.set); err != nil {
 		return nil, err
 	}
@@ -145,7 +153,16 @@ func (s *Server) book(id string) (*epub.Book, error) {
 	if !ok {
 		return nil, errors.New("this book is not in your library")
 	}
-	b, err := epub.Open(s.St.BookPath(id))
+	var b *epub.Book
+	var err error
+	if p := s.St.BookPath(id); s.webInfo(id) == nil {
+		b, err = epub.Open(p)
+	} else { // it grows, so its file must stay free
+		var data []byte
+		if data, err = os.ReadFile(p); err == nil {
+			b, err = epub.Load(data, p)
+		}
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("the file has moved or was deleted: %s. Open it again from its new place; your progress and edits are kept", e.Path)
 	}
@@ -237,7 +254,7 @@ func (s *Server) opened(b *epub.Book) (any, error) {
 	if b.Own.About == nil {
 		sum, _ = m.Apply(sum)
 	}
-	return map[string]any{"summary": sum, "ownSummary": b.Own.About != nil, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
+	return map[string]any{"web": s.webView(b.ID), "summary": sum, "ownSummary": b.Own.About != nil, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
 }
 
 func makeCover(b *epub.Book, dst string) {
@@ -443,7 +460,17 @@ type ok struct{}
 func (s *Server) bookOf(r *http.Request) (*epub.Book, error) { return s.book(r.URL.Query().Get("b")) }
 
 func (s *Server) routes() {
-	s.get("/api/library", func(*http.Request) (any, error) { return s.St.Library(), nil })
+	s.get("/api/library", func(*http.Request) (any, error) {
+		type row struct {
+			store.Entry
+			Web *webView `json:"web,omitempty"`
+		}
+		out := []row{}
+		for _, e := range s.St.Library() {
+			out = append(out, row{e, s.webView(e.ID)})
+		}
+		return out, nil
+	})
 	s.get("/api/startup", func(*http.Request) (any, error) { return s.Startup(), nil })
 	post(s, "/api/open", func(v struct{ Path, ID string }) (any, error) {
 		if v.ID != "" {
@@ -451,7 +478,11 @@ func (s *Server) routes() {
 			if err != nil {
 				return nil, err
 			}
-			return s.opened(b)
+			o, err := s.opened(b)
+			if i := s.webInfo(v.ID); err == nil && i != nil && i.Fresh > 0 { // seen now
+				s.webSeen(v.ID)
+			}
+			return o, err
 		}
 		return s.openPath(v.Path)
 	})
@@ -588,6 +619,7 @@ func (s *Server) routes() {
 	})
 
 	s.libraryRoutes()
+	s.webRoutes()
 	s.refineRoutes()
 	s.get("/api/opening", func(*http.Request) (any, error) {
 		return map[string]int64{"done": pdf.Done.Load(), "total": pdf.Total.Load()}, nil

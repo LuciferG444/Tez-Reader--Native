@@ -74,7 +74,8 @@ func (u *ui) openWriter() {
 	if u.w == nil {
 		u.w = &writer{u: u, rows: map[string]*grabRow{}}
 	}
-	u.menu, u.dlg = nil, nil
+	u.shut()
+	u.menu = nil
 	u.set.Room = "writer"
 	u.save()
 	u.w.goHome()

@@ -181,6 +181,16 @@ func (s *Store) SetProgress(id string, p Progress) error {
 	return nil
 }
 
+// Unhide puts a book back on the shelf.
+func (s *Store) Unhide(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e := s.lib[id]; e != nil {
+		e.Hidden, e.Opened = false, time.Now().UnixMilli()
+	}
+	return s.saveLib()
+}
+
 // Remove takes a book off the shelf. Everything about it is kept, so opening
 // the same file again brings back its progress, rating, notes and edits.
 func (s *Store) Remove(id string) error {

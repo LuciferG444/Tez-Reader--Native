@@ -123,7 +123,8 @@ func (u *ui) read(v *opened) {
 		r.edited[c] = true
 	}
 	r.list.Axis = layout.Vertical
-	u.r, u.menu, u.dlg = r, nil, nil
+	u.shut()
+	u.r, u.menu = r, nil
 	u.pd = panelData{}
 	u.title(r.book.Title)
 	u.refresh()
@@ -1227,14 +1228,17 @@ func (r *reader) head(gtx C, left, w int) int {
 }
 
 func (r *reader) tail(gtx C, left, w int) int {
+	b := r.u.btn("page/next", "Next chapter", B{look: mainB}, func() { r.load(r.ch+1, dest{}) })
 	if r.ch >= r.book.Chapters-1 {
-		return gtx.Dp(90)
+		if b = r.u.webLine("page/web", r.book.ID); b == nil {
+			return gtx.Dp(90)
+		}
 	}
 	y := gtx.Dp(22)
 	in := gtx
 	in.Constraints = layout.Constraints{Max: image.Pt(w, 1<<20)}
 	m := op.Record(gtx.Ops)
-	d := r.u.btn("page/next", "Next chapter", B{look: mainB}, func() { r.load(r.ch+1, dest{}) })(in)
+	d := b(in)
 	c := m.Stop()
 	defer op.Offset(image.Pt(left+(w-d.Size.X)/2, y)).Push(gtx.Ops).Pop()
 	c.Add(gtx.Ops)

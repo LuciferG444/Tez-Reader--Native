@@ -185,8 +185,12 @@ Answer with the description only: no heading, no title, no markdown.`
 // Enough for a few chapters and a small part of any plan.
 const aboutText = 14000
 
-// opening is the start of the story, about limit letters long.
-func opening(b *epub.Book, text [][]string, limit int) string {
+func (s *Server) describe(ctx context.Context, id string) (any, error) {
+	b, err := s.book(id)
+	if err != nil {
+		return nil, err
+	}
+	text := s.visible(b)
 	// Title pages and notices come first, so start at the first real chapter.
 	start := 0
 	for i, t := range b.TOC {
@@ -201,32 +205,22 @@ func opening(b *epub.Book, text [][]string, limit int) string {
 	}
 	var o strings.Builder
 	n := 0
-	for ch := start; ch < len(text) && n < limit; ch++ {
+	for ch := start; ch < len(text) && n < aboutText; ch++ {
 		for _, p := range text[ch] {
-			if p = epub.Squash(epub.Plain(p)); p != "" && n < limit {
+			if p = epub.Squash(p); p != "" && n < aboutText {
 				o.WriteString(p + "\n")
 				n += len([]rune(p))
 			}
 		}
 	}
-	return o.String()
-}
-
-func (s *Server) describe(ctx context.Context, id string) (any, error) {
-	b, err := s.book(id)
-	if err != nil {
-		return nil, err
-	}
-	text := s.visible(b)
-	o := opening(b, text, aboutText)
-	if len([]rune(o)) < 200 {
+	if n < 200 {
 		return nil, errors.New("this novel has too little text for a description")
 	}
 	user := "Title: " + b.Title + "\n"
 	if b.Author != "" {
 		user += "Author: " + b.Author + "\n"
 	}
-	user += "\nOpening of the novel:\n" + o
+	user += "\nOpening of the novel:\n" + o.String()
 	cfg, _ := s.aiConfig("")
 	if cfg.Provider == "" {
 		return nil, errors.New("choose an AI tool first, under Settings, AI tools")
@@ -498,23 +492,31 @@ func (s *Server) refineRoutes() {
 		Book string `json:"b"`
 		Data []byte `json:"data"`
 		Path string `json:"path"`
-		Pic  string `json:"pic"` // one of the novel's own pictures
+		Art  string `json:"art"` // one of the novel's own pictures
 	}) (any, error) {
 		b, err := s.book(v.Book)
 		if err != nil {
 			return nil, err
 		}
-		if v.Path != "" {
+		if v.Art != "" {
+			dir := s.St.BookDir(b.ID)
+			if v.Data, err = os.ReadFile(art.Path(dir, v.Art)); err != nil {
+				return nil, errors.New("this picture was deleted")
+			}
+			if a, err := art.Load(dir); err == nil {
+				for _, p := range a.Pictures {
+					if p.ID == v.Art && !p.Kept {
+						p.Kept, p.Placed = true, false
+						_, _ = art.Update(dir, p)
+					}
+				}
+			}
+		} else if v.Path != "" {
 			if _, img := epub.SafeImage(v.Path); !img {
 				return nil, errors.New("that is not a picture")
 			}
 			if v.Data, err = b.Read(v.Path); err != nil {
 				return nil, err
-			}
-		}
-		if v.Pic != "" {
-			if v.Data, err = os.ReadFile(art.Path(s.St.BookDir(b.ID), v.Pic)); err != nil {
-				return nil, errors.New("this picture was deleted")
 			}
 		}
 		if len(v.Data) == 0 {

@@ -34,6 +34,7 @@ type view struct{ kind, v string }
 
 type library struct {
 	books []store.Entry
+	web   map[string]*webView // of the novels that came from a link
 	cols  []string
 	view  view
 	ready bool
@@ -103,17 +104,29 @@ func (l *library) find(id string) *store.Entry {
 
 type shelf struct {
 	books []store.Entry
+	web   map[string]*webView
 	cols  []string
 }
 
 func (u *ui) refresh() {
 	bg(u, func() (s shelf, err error) {
-		if s.books, err = get[[]store.Entry](u.h, "/api/library"); err == nil {
+		type row struct {
+			store.Entry
+			Web *webView
+		}
+		var rows []row
+		if rows, err = get[[]row](u.h, "/api/library"); err == nil {
+			s.web = map[string]*webView{}
+			for _, r := range rows {
+				if s.books = append(s.books, r.Entry); r.Web != nil {
+					s.web[r.ID] = r.Web
+				}
+			}
 			s.cols, err = get[[]string](u.h, "/api/collections")
 		}
 		return
 	}, func(s shelf) {
-		u.lib.books, u.lib.cols, u.lib.ready = s.books, s.cols, true
+		u.lib.books, u.lib.web, u.lib.cols, u.lib.ready = s.books, s.web, s.cols, true
 		if u.lib.view.kind == "col" && !slices.Contains(s.cols, u.lib.view.v) {
 			u.lib.view = view{"all", ""}
 		}
@@ -158,6 +171,7 @@ type opened struct {
 	Fixes  int          `json:"fixes"`
 	Choose []string     `json:"choose"`
 	Path   string       `json:"path"`
+	Web    *webView     `json:"web"`
 }
 
 type tocEntry struct {
@@ -321,7 +335,7 @@ func (u *ui) shelfView() W {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			return layout.Center.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min = image.Point{}
-				return wide(430, stack(14, u.h2("Open your first novel"), u.text("Choose an EPUB, PDF or ZIP file, or drop one anywhere in this window. Your original file is never changed.", T{}), u.btn("first", "Open book", B{look: mainB}, u.pickBook)))(gtx)
+				return wide(430, stack(14, u.h2("Open your first novel"), u.text("Choose an EPUB, PDF or ZIP file, or drop one anywhere in this window. Your original file is never changed.", T{}), flow(8, u.btn("first", "Open book", B{look: mainB}, u.pickBook), u.btn("link", "Novel from a link", B{}, func() { u.linkBox("") }))))(gtx)
 			})
 		}
 		q := strings.ToLower(strings.TrimSpace(u.value("shelf/q")))
@@ -335,7 +349,7 @@ func (u *ui) shelfView() W {
 		if u.lib.view.kind == "col" {
 			col = u.lib.view.v
 		}
-		tools := []W{u.btn("open", "Open book", B{look: mainB}, u.pickBook), u.field("shelf/q", F{hint: "Find a novel or author", width: 230}),
+		tools := []W{u.btn("open", "Open book", B{look: mainB}, u.pickBook), u.btn("link", "From a link", B{}, func() { u.linkBox("") }), u.field("shelf/q", F{hint: "Find a novel or author", width: 230}),
 			fixed_(150, u.pick("sort", sorts, or(u.set.Sort, "opened"), func(v string) { u.set.Sort = v; u.save() }))}
 		if col != "" {
 			tools = append(tools, u.btn("col/add", "Add novels", B{}, func() { u.pickNovels(col) }), u.btn("col/name", "Rename", B{}, func() { u.nameCollection(col, nil) }), u.btn("col/del", "Delete", B{}, func() {
@@ -407,6 +421,9 @@ func (u *ui) bookCell(b store.Entry) W {
 				name = s.t
 			}
 		}
+		if s := u.webNew(b); s != "" {
+			name = s
+		}
 		c := at(u.clicks, "book/"+b.ID)
 		for c.Clicked(gtx) {
 			gtx.Execute(op.InvalidateCmd{}) // what this changes may be drawn already
@@ -430,7 +447,11 @@ func (u *ui) bookCell(b store.Entry) W {
 }
 
 func (u *ui) bookMenu(b store.Entry) []entry {
-	return []entry{{label: "Read", do: func() { u.openBook(obj{"id": b.ID}) }}, {label: "Status, rating and collections…", do: func() { u.details(b.ID) }}, {label: "Cover…", do: func() { u.coverBox(b.ID) }}, {label: "Export as EPUB…", do: func() { u.export(b.ID) }}, {label: "Open its folder", do: func() { u.showFolder(b.ID) }}, {}, {label: "Remove from library…", do: func() { u.remove(b) }}}
+	l := []entry{{label: "Read", do: func() { u.openBook(obj{"id": b.ID}) }}, {label: "Status, rating and collections…", do: func() { u.details(b.ID) }}, {label: "Cover…", do: func() { u.coverBox(b.ID) }}, {label: "Export as EPUB…", do: func() { u.export(b.ID) }}, {label: "Open its folder", do: func() { u.showFolder(b.ID) }}}
+	if w := u.webMenu(b.ID); w != nil {
+		l = append(append(l, entry{}), w...)
+	}
+	return append(l, entry{}, entry{label: "Remove from library…", do: func() { u.remove(b) }})
 }
 
 func (u *ui) remove(b store.Entry) {
@@ -695,7 +716,7 @@ func (u *ui) details(id string) {
 		for _, c := range u.lib.cols {
 			cols = append(cols, u.check("d/col/"+c, c, slices.Contains(b.Collections, c), func(v bool) { u.setBook(id, obj{"collections": toggled(b.Collections, c, v)}) }))
 		}
-		return []W{u.h2(b.Title),
+		return []W{u.h2(b.Title), u.webLine("d/web", id),
 			u.labeled("Reading status", u.seg("d/st", append([]opt{{"", "Automatic"}}, statuses...), b.Status, func(v string) { u.setBook(id, obj{"status": v}) })),
 			u.labeled("Rating", u.stars("d/stars", b.Rating, func(n int) { u.setBook(id, obj{"rating": n}) })),
 			u.labeled("Collections", stack(7, append(cols, flow(8, u.field("addcol", F{hint: "New collection name", width: 240, enter: add}), u.btn("d/add", "Add", B{}, add)))...)),

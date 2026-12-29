@@ -1021,8 +1021,9 @@ func (u *ui) jobBar() W {
 
 // statusBars are shown at the foot of the library.
 func (u *ui) statusBars(gtx C) {
-	if b := u.jobBar(); b != nil {
+	a, b := u.webBar(), u.jobBar()
+	if a != nil || b != nil {
 		gtx.Constraints.Min = gtx.Constraints.Max
-		layout.S.Layout(gtx, func(gtx C) D { gtx.Constraints.Min.Y = 0; return b(gtx) })
+		layout.S.Layout(gtx, func(gtx C) D { gtx.Constraints.Min.Y = 0; return stack(0, a, b)(gtx) })
 	}
 }

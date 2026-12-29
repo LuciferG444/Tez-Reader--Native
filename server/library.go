@@ -115,6 +115,9 @@ func (s *Server) libraryRoutes() {
 		if j := s.jobStatus(); j != nil && (j.Status == "running" || j.Status == "paused") {
 			return nil, errors.New("wait for the AI work to finish first, or stop it")
 		}
+		if s.webBusy() {
+			return nil, errors.New("chapters are still being fetched. Wait until that is done, or stop it")
+		}
 		s.copies.Wait()
 		var err error
 		if store.IsLibrary(v.Path) {

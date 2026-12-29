@@ -89,6 +89,7 @@ type dialog struct {
 	wide  unit.Dp
 	body  func() []W
 	enter func()
+	gone  func() // called when it closes
 	tag   bool
 	size  image.Point
 }
@@ -119,6 +120,7 @@ type ui struct {
 	plainSize bool
 	size      image.Point
 	keyTag    bool
+	blur      bool // the next frame takes the keys away from a text field
 	mouseT    bool
 
 	lib library
@@ -130,6 +132,7 @@ type ui struct {
 	pd  panelData
 	cov coverState
 	top topState
+	web webState
 }
 
 func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
@@ -229,11 +232,17 @@ func (u *ui) fail(err error) { u.toast(err.Error()) }
 
 func (u *ui) show(wide unit.Dp, enter func(), body func() []W) {
 	u.menu = nil
+	u.shut()
 	u.dlg = &dialog{wide: wide, body: body, enter: enter}
 	delete(u.lists, "dialog")
 }
 
-func (u *ui) shut() { u.dlg = nil }
+func (u *ui) shut() {
+	if d := u.dlg; d != nil && d.gone != nil {
+		d.gone()
+	}
+	u.dlg = nil
+}
 
 // confirm asks before something that is hard to take back.
 func (u *ui) confirm(title, text, yes string, do func()) {
@@ -250,6 +259,7 @@ func (u *ui) frame(gtx C) {
 	u.was, u.typing = u.typing, false
 	u.keys(gtx)
 	u.clip(gtx)
+	u.webPaste(gtx)
 	u.watchMouse(gtx)
 	fill(gtx.Ops, u.p.bg, gtx.Constraints.Max)
 	in := gtx
@@ -330,7 +340,7 @@ func (u *ui) keys(gtx C) {
 	event.Op(gtx.Ops, &u.keyTag)
 	const all = key.ModCtrl | key.ModShift | key.ModCommand
 	fs := []event.Filter{}
-	for _, n := range []key.Name{key.NameEscape, key.NameF1, key.NameF10, key.NameF11, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd, key.NameSpace, "+", "=", "-", "O", "F", "C", "H", "B", "M", "N", "A", "L", "S", "W"} {
+	for _, n := range []key.Name{key.NameEscape, key.NameF1, key.NameF10, key.NameF11, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd, key.NameSpace, "+", "=", "-", "O", "F", "C", "H", "B", "M", "N", "A", "L", "S", "W", "V"} {
 		f := key.Filter{Name: n, Optional: all}
 		// While someone types, these keys belong to the text field.
 		if u.was {
@@ -347,7 +357,8 @@ func (u *ui) keys(gtx C) {
 		fs = append(fs, f)
 	}
 	fs = append(fs, key.FocusFilter{Target: &u.keyTag})
-	if !u.was && gtx.Focused(nil) {
+	if u.blur || !u.was && gtx.Focused(nil) {
+		u.blur = false
 		gtx.Execute(key.FocusCmd{Tag: &u.keyTag})
 	}
 	for {
@@ -398,6 +409,8 @@ func (u *ui) press(gtx C, k key.Event) {
 		u.w.key(k, ctrl)
 	} else if k.Name == key.NameEscape && u.full {
 		u.fullscreen()
+	} else if ctrl && k.Name == "V" {
+		u.web.paste = true
 	}
 }
 
@@ -428,7 +441,10 @@ func (u *ui) menuBar() W {
 }
 
 func (u *ui) fileMenu() []entry {
-	l := []entry{{label: "Open book…", key: "Ctrl+O", do: u.pickBook}}
+	l := []entry{{label: "Open book…", key: "Ctrl+O", do: u.pickBook}, {label: "Novel from a link…", do: func() { u.linkBox("") }}}
+	if len(u.lib.web) > 0 {
+		l = append(l, entry{label: "Check all for new chapters", do: u.webAll})
+	}
 	n := 0
 	for _, b := range u.lib.sorted("opened") {
 		if u.r != nil && b.ID == u.r.book.ID || n == 5 {
@@ -450,14 +466,15 @@ func (u *ui) fileMenu() []entry {
 		l = append(l, entry{label: "Be a Writer", do: u.openWriter})
 	}
 	if u.r != nil {
-		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Export as EPUB…", do: func() { u.export(u.r.book.ID) }}, entry{label: "Status, rating and collections…", do: func() { u.details(u.r.book.ID) }}, entry{label: "Cover…", do: func() { u.coverBox(u.r.book.ID) }}, entry{})
+		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Export as EPUB…", do: func() { u.export(u.r.book.ID) }}, entry{label: "Status, rating and collections…", do: func() { u.details(u.r.book.ID) }}, entry{label: "Cover…", do: func() { u.coverBox(u.r.book.ID) }})
+		l = append(append(l, u.webMenu(u.r.book.ID)...), entry{})
 	}
 	return append(l, entry{label: "Library folder…", do: u.folderBox}, entry{}, entry{label: "Exit", do: u.quit})
 }
 
 func (u *ui) setMenu() []entry {
 	p := func(n string) func() { return func() { u.panelOr(n) } }
-	return []entry{{label: "Appearance…", do: p("look")}, {label: "Voices…", do: p("voice")}, {label: "AI tools…", do: u.toolsBox}, {label: "Word and name fixes…", do: p("names")}, {label: "Library folder…", do: u.folderBox}, {}, {label: "Full screen", key: "F11", do: u.fullscreen}}
+	return []entry{{label: "Appearance…", do: p("look")}, {label: "Voices…", do: p("voice")}, {label: "AI tools…", do: u.toolsBox}, {label: "Word and name fixes…", do: p("names")}, {label: "New chapters…", do: u.webModeBox}, {label: "Library folder…", do: u.folderBox}, {}, {label: "Full screen", key: "F11", do: u.fullscreen}}
 }
 
 func (u *ui) helpMenu() []entry {
@@ -514,6 +531,7 @@ func (u *ui) keysBox() {
 func (u *ui) guideBox() {
 	guide := [][2]string{
 		{"Open a novel", "Choose File, then Open book, or drop a file on the window. EPUB, PDF and ZIP files work. The library keeps its own copy."},
+		{"Get a novel from a link", "Choose File, then Novel from a link, and paste the address of the page that lists the chapters. New chapters are added when they come out. You can change that under Settings, New chapters."},
 		{"Fix a wrong name", "Select the word in the text and choose Fix word. You can change it in this novel or in all of them."},
 		{"Translate", "Open AI, choose your tool and language, then this chapter or the whole novel. To see the text from before, use the Original button at the top."},
 		{"Listen", "Press Listen. The narrator reads the text on the page, original or translated, with a voice for its language."},
