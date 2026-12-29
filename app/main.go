@@ -117,7 +117,7 @@ func run(u *ui, first string) error {
 			u.full = e.Config.Mode == app.Fullscreen
 			u.plainSize = e.Config.Mode == app.Windowed
 		case app.ViewEvent:
-			hook(e)
+			go w.Run(func() { hook(e) }) // in the window's own thread, which Windows asks for
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
 			if u.plainSize && e.Size.X > 0 {
