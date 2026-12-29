@@ -72,7 +72,7 @@ function Click($x, $y) {
 Click 42 57
 Click 54 124
 [System.Windows.Forms.SendKeys]::SendWait('The Salt Road{ENTER}'); Start-Sleep 2
-[System.Windows.Forms.SendKeys]::SendWait('"Eleven," she said.{ENTER}^iNobody^i answered.'); Start-Sleep 2; Shot '6-writer'
+foreach ($k in '"Eleven," she said.', '{ENTER}', '^{i}', 'Nobody', '^{i}', ' answered.') { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 200 }; Start-Sleep 2; Shot '6-writer'
 Click 85 57; Start-Sleep 1; Shot '7-contents'
 $text = Get-ChildItem $env:TEZ_DATA, "$HOME\Tez Reader Library" -Recurse -Filter *.html -ErrorAction SilentlyContinue | Where-Object FullName -Match 'chapters' | Get-Content -Raw
 "Written: $text"
