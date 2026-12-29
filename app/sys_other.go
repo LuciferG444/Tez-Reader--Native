@@ -1,0 +1,53 @@
+//go:build !windows
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+/* What differs outside Windows. The app is made for Windows; this is enough to
+   develop and test it on Linux. */
+
+const shellName = "a terminal"
+
+type sysVoice struct{ Name, Lang, Gender string }
+
+func sysVoices() []sysVoice { return nil }
+
+func sysSay(string, string) ([]byte, error) { return nil, errors.New("that voice does not exist") }
+
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, "Tez Reader could not start:", err)
+	os.Exit(1)
+}
+
+func claim(string) bool { return true }
+func hook(any)          {}
+
+func fit(w, h int) (int, int) { return w, h }
+
+func ask_(env string, args ...string) (string, error) {
+	if v := os.Getenv(env); v != "" { // for tests
+		return v, nil
+	}
+	b, err := exec.Command("zenity", append([]string{"--file-selection"}, args...)...).Output()
+	var ex *exec.ExitError
+	if errors.As(err, &ex) {
+		return "", nil // cancelled
+	}
+	return strings.TrimSpace(string(b)), err
+}
+
+func pickOpen() (string, error) { return ask_("TEZ_OPEN") }
+func pickSave(name, dir string) (string, error) {
+	return ask_("TEZ_SAVE", "--save", "--filename="+dir+"/"+name)
+}
+func pickDir() (string, error) { return ask_("TEZ_DIR", "--directory") }
+
+func showFolder(dir string) { _ = exec.Command("xdg-open", dir).Start() }
+func browse(u string)       { _ = exec.Command("xdg-open", u).Start() }

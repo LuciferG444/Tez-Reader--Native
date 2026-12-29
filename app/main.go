@@ -1,0 +1,122 @@
+// Tez Reader - Native: a novel reader that draws its own window and text.
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing/fstest"
+
+	"gioui.org/app"
+	"gioui.org/io/system"
+	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/unit"
+
+	"tezreader/server"
+	"tezreader/voice"
+)
+
+const actionClose = system.ActionClose
+
+// bookArg gives the first book among the words a program was started with.
+func bookArg(args []string, dir string) string {
+	for _, a := range args {
+		switch strings.ToLower(filepath.Ext(a)) {
+		case ".epub", ".pdf", ".zip":
+			if !filepath.IsAbs(a) {
+				a = filepath.Join(dir, a)
+			}
+			return a
+		}
+	}
+	return ""
+}
+
+func main() {
+	if voice.Main() {
+		return
+	}
+	cwd, _ := os.Getwd()
+	first := bookArg(os.Args[1:], cwd)
+	// Two programs must not write to one library.
+	if !claim(first) {
+		return
+	}
+	dir, lib := folders()
+	srv, err := server.New(dir, lib, fstest.MapFS{})
+	if err != nil {
+		fatal(err)
+	}
+	srv.Startup = func() string { return first }
+	srv.PickOpen, srv.PickSave, srv.PickDir = pickOpen, pickSave, pickDir
+	srv.Show, srv.Browse = showFolder, browse
+	srv.CopyAll()
+	go func() {
+		if err := run(newUI(dir, srv, text.NewShaper(text.WithCollection(fonts()))), first); err != nil {
+			fatal(err)
+		}
+		srv.Stop()
+		os.Exit(0)
+	}()
+	app.Main()
+}
+
+func folders() (dir, lib string) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		base = "."
+	}
+	dir = filepath.Join(base, "TezReader")
+	if d := os.Getenv("TEZ_DATA"); d != "" { // for tests, to leave the real library alone
+		return d, filepath.Join(d, "library")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = dir
+	}
+	return dir, filepath.Join(home, "Tez Reader Library")
+}
+
+func run(u *ui, first string) error {
+	w := new(app.Window)
+	u.win, u.wake = w, w.Invalidate
+	W, H := fit(u.set.W, u.set.H)
+	w.Option(app.Title(appName), app.Size(unit.Dp(W), unit.Dp(H)), app.MinSize(520, 400))
+	open := func(p string) {
+		if p != "" {
+			u.post(func() { u.openBook(obj{"path": p}) })
+		}
+	}
+	onFile = open
+	u.refresh()
+	u.pollJob()
+	open(first)
+	var ops op.Ops
+	for {
+		switch e := w.Event().(type) {
+		case app.DestroyEvent:
+			u.nar.stop()
+			if u.r != nil {
+				u.r.flush()
+			}
+			u.saveNow()
+			return e.Err
+		case app.ConfigEvent:
+			u.full = e.Config.Mode == app.Fullscreen
+			u.plainSize = e.Config.Mode == app.Windowed
+		case app.ViewEvent:
+			hook(e)
+		case app.FrameEvent:
+			gtx := app.NewContext(&ops, e)
+			if u.plainSize && e.Size.X > 0 {
+				u.set.W, u.set.H = int(float32(e.Size.X)/e.Metric.PxPerDp), int(float32(e.Size.Y)/e.Metric.PxPerDp)
+			}
+			u.frame(gtx)
+			e.Frame(gtx.Ops)
+		}
+	}
+}
+
+// onFile opens a file that was dropped on the window or given by a second start.
+var onFile = func(string) {}
