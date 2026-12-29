@@ -261,7 +261,7 @@ func (u *ui) card(name string, do func(), ws ...W) W {
 		c := at(u.clicks, name)
 		for c.Clicked(gtx) {
 			gtx.Execute(op.InvalidateCmd{}) // what this changes may be drawn already
-			do()
+			u.later(do)
 		}
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return c.Layout(gtx, func(gtx C) D {

@@ -53,6 +53,12 @@ type prefs struct {
 	Drawer     string                       `json:"drawer"` // the AI tool for covers
 	Style      string                       `json:"artStyle"`
 	CoverTitle bool                         `json:"coverTitle"`
+	Room       string                       `json:"room"` // writer, when that was open last
+	Plain      bool                         `json:"wPlain"`
+	WSize      float32                      `json:"wSize"`
+	WWidth     float32                      `json:"wWidth"`
+	NoList     bool                         `json:"wNoList"`
+	Author     string                       `json:"wAuthor"`
 	W, H       int
 }
 
@@ -69,6 +75,8 @@ func (p *prefs) fix() {
 	lim(&p.Lead, 1.1, 2.6, 1.7)
 	lim(&p.Width, 20, 90, 42)
 	lim(&p.Rate, 0.5, 2.5, 1)
+	lim(&p.WSize, 14, 30, 19)
+	lim(&p.WWidth, 26, 60, 38)
 	if p.VoiceBy == nil {
 		p.VoiceBy = map[string]map[string]string{}
 	}
@@ -89,9 +97,14 @@ type ui struct {
 	*kit
 	set  prefs
 	file string // where set is kept
-	srv  *server.Server
-	h    http.Handler
-	win  *app.Window
+
+	mine     []*wpara // copied while writing, with its styles
+	mineText string
+	mineOf   string // the novel it is from
+
+	srv *server.Server
+	h   http.Handler
+	win *app.Window
 
 	mu    sync.Mutex
 	queue []func()
@@ -110,6 +123,7 @@ type ui struct {
 
 	lib library
 	r   *reader // the open novel
+	w   *writer // Be a Writer, when it is open
 	pic pictures
 	ai  aiState
 	nar *narrator
@@ -129,6 +143,7 @@ func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
 	} else {
 		_ = store.Load(u.file, &u.set)
 	}
+	u.later = u.post
 	u.set.fix()
 	u.lib.view = view{"all", ""}
 	u.pic.u = u
@@ -243,6 +258,8 @@ func (u *ui) frame(gtx C) {
 	}
 	if u.r != nil {
 		u.r.layout(in)
+	} else if u.w != nil {
+		u.w.layout(in)
 	} else {
 		u.libraryScreen(in)
 	}
@@ -313,12 +330,12 @@ func (u *ui) keys(gtx C) {
 	event.Op(gtx.Ops, &u.keyTag)
 	const all = key.ModCtrl | key.ModShift | key.ModCommand
 	fs := []event.Filter{}
-	for _, n := range []key.Name{key.NameEscape, key.NameF1, key.NameF11, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd, key.NameSpace, "+", "=", "-", "O", "F", "C", "H", "B", "M", "N", "A", "L", "S", "W"} {
+	for _, n := range []key.Name{key.NameEscape, key.NameF1, key.NameF10, key.NameF11, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd, key.NameSpace, "+", "=", "-", "O", "F", "C", "H", "B", "M", "N", "A", "L", "S", "W"} {
 		f := key.Filter{Name: n, Optional: all}
 		// While someone types, these keys belong to the text field.
 		if u.was {
 			switch n {
-			case key.NameEscape, key.NameF1, key.NameF11:
+			case key.NameEscape, key.NameF1, key.NameF10, key.NameF11:
 			case "O", "F", "+", "=", "-":
 				f = key.Filter{Name: n, Required: key.ModShortcut}
 			default:
@@ -350,6 +367,9 @@ func (u *ui) press(gtx C, k key.Event) {
 	case k.Name == key.NameF11:
 		u.fullscreen()
 		return
+	case k.Name == key.NameF10 && u.full:
+		u.top.open, u.top.h = !u.top.open, 0
+		return
 	case k.Name == key.NameF1:
 		u.keysBox()
 		return
@@ -374,6 +394,8 @@ func (u *ui) press(gtx C, k key.Event) {
 	}
 	if u.r != nil {
 		u.r.press(gtx, k, ctrl)
+	} else if u.w != nil {
+		u.w.key(k, ctrl)
 	} else if k.Name == key.NameEscape && u.full {
 		u.fullscreen()
 	}
@@ -418,6 +440,15 @@ func (u *ui) fileMenu() []entry {
 		l = append(l, entry{label: short(b.Title, 40), do: func() { u.openBook(obj{"id": b.ID}) }})
 	}
 	l = append(l, entry{})
+	if u.w != nil {
+		l = append(l, entry{label: "Library", do: u.home}, entry{label: "My novels", do: u.w.goHome})
+		if u.w.n != nil {
+			l = append(l, entry{label: "Table of contents", do: u.w.contents}, entry{label: "Export as EPUB…", do: u.w.export}, entry{label: "Cover…", do: func() { u.coverBox(u.w.n.ID) }})
+		}
+		l = append(l, entry{})
+	} else {
+		l = append(l, entry{label: "Be a Writer", do: u.openWriter})
+	}
 	if u.r != nil {
 		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Export as EPUB…", do: func() { u.export(u.r.book.ID) }}, entry{label: "Status, rating and collections…", do: func() { u.details(u.r.book.ID) }}, entry{label: "Cover…", do: func() { u.coverBox(u.r.book.ID) }}, entry{})
 	}
@@ -459,8 +490,9 @@ var shortcuts = []struct {
 	title string
 	keys  [][2]string
 }{
-	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen. Move the mouse to the top for the options"}}},
+	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen. The options hide; move to the top for the button that shows them"}, {"F10", "Show or hide the options in full screen"}}},
 	{"Reading", [][2]string{{"← → Space", "Turn the page"}, {"Ctrl+← Ctrl+→", "Previous or next chapter"}, {"O", "Switch between the original and your changed text"}, {"Ctrl+F", "Search"}, {"Ctrl++ Ctrl+-", "Larger or smaller text"}, {"C", "Chapters"}, {"B", "Bookmark this place"}, {"M", "Bookmarks and notes"}, {"N", "Names and words"}, {"A", "AI"}, {"Ctrl+C", "Copy the selected text"}, {"Esc", "Close a panel, or go back to the library"}}},
+	{"Be a Writer", [][2]string{{"Ctrl+B I U", "Bold, italic, underline"}, {"Ctrl+Z Ctrl+Y", "Undo, redo"}, {"Ctrl+F", "Find and replace"}, {"Ctrl+Shift+N", "Footnote"}, {"Ctrl+Shift+X", "Strikethrough"}, {"Shift+Enter", "New line in the same paragraph"}}},
 	{"Narrator", [][2]string{{"L", "Listen or pause"}, {"S", "Skip one paragraph"}, {"W", "Back one paragraph"}}},
 }
 
@@ -486,6 +518,7 @@ func (u *ui) guideBox() {
 		{"Translate", "Open AI, choose your tool and language, then this chapter or the whole novel. To see the text from before, use the Original button at the top."},
 		{"Listen", "Press Listen. The narrator reads the text on the page, original or translated, with a voice for its language."},
 		{"Notes and bookmarks", "Select words and choose Note, or use the bookmark sign at the top."},
+		{"Write your own novel", "Choose Be a Writer in the library or in the File menu. Your words are saved as you type. The table of contents page is where you add, rename and reorder chapters."},
 		{"Take a novel elsewhere", "Choose File, then Export. You get a new EPUB with your changes and translations."},
 	}
 	u.show(560, u.shut, func() []W {

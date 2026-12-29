@@ -17,6 +17,7 @@ type topState struct {
 	open  bool
 	until time.Time // how long the button stays after the page moved up
 	h     int       // of the bars
+	been  bool      // the mouse was on them, so leaving closes them
 	tag   bool
 }
 
@@ -34,10 +35,20 @@ func (u *ui) fullTop(gtx C, bars ...W) {
 		return
 	}
 	still := u.menu != nil || u.dlg != nil
-	if s.open && !still && s.h > 0 && u.mouse.Y > s.h+gtx.Dp(40) {
-		s.open = false
+	if !s.open {
+		s.been = false
+	} else if s.h > 0 {
+		if u.mouse.Y <= s.h+gtx.Dp(40) {
+			s.been = true
+		} else if s.been && !still {
+			s.open = false
+		}
 	}
 	full := gtx.Constraints.Max
+	if s.open && len(bars) == 0 { // the page made room for them
+		s.h = gtx.Dp(36)
+		return
+	}
 	if s.open {
 		m := op.Record(gtx.Ops)
 		in := gtx

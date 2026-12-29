@@ -1,6 +1,6 @@
 # Tez Reader - Native
 
-A fast novel reader for Windows that draws its own window and text. It has no web view and no browser engine inside. It opens EPUB and PDF books, fixes wrong names and words across a whole novel, translates chapters with the AI tool you already use, and reads aloud offline.
+A fast novel reader for Windows that draws its own window and text. It has no web view and no browser engine inside. It opens EPUB and PDF books, fixes wrong names and words across a whole novel, translates chapters with the AI tool you already use, reads aloud offline, and has a place to write your own novel.
 
 **Download:** [Windows installer](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native-Setup.exe) · [Windows, without installing](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native.exe)
 
@@ -16,6 +16,7 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Five themes, any of eight background and text colors, eight fonts, and your own text size, line spacing and width.
 - Search inside a novel, bookmarks, and notes on selected words.
 - It opens each novel where you stopped.
+- In full screen (`F11`) the bars hide. Move the mouse to the top, or scroll up, for one button that brings the options back.
 
 ### Fixing names and words
 - Replace a wrong name or word everywhere in one novel, or in all novels, and see the changes before you save.
@@ -40,9 +41,21 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - The narrator reads the text on the page, original or translated, and picks a voice for its language.
 - Choose a voice for each character. The app guesses who is speaking, so it is sometimes wrong. You can correct any line.
 
+### Be a Writer
+- Write your own novels, with bold, italics, headings, quotes, scene breaks, footnotes and pictures. Everything is saved as you type, and earlier versions of a chapter can be brought back.
+- A **table of contents** page for each novel. Open, add, rename or delete chapters there, and drag them into another order. A deleted chapter can be brought back.
+- Pages for characters and notes, a name generator, and find and replace.
+- An AI editor that suggests changes. You accept or reject each one.
+- **Export** saves an EPUB with your cover and a contents page.
+
+![Writing a chapter with the page of a character open](docs/writing.png)
+
+![The table of contents of a novel being written](docs/contents.png)
+
 ### Library
 - Reading status, star ratings, collections and notes for each novel.
 - Every novel has its own folder in `Tez Reader Library` in your home folder, with a copy of the book and your edits, notes and bookmarks. You can move the library anywhere.
+- Covers: use your own picture, one from the book, or one made by an AI tool.
 - **Export** saves a new EPUB with your edits, translations and word fixes in it.
 
 ![Selected words with the buttons beside them, in the dark theme](docs/reading-dark.png)
@@ -53,8 +66,7 @@ Both apps use the same library folder, so your novels, notes, translations and d
 
 Not in this edition:
 
-- Be a Writer
-- Pictures drawn by AI
+- Pictures of scenes drawn by AI while you read
 - Refine, which finds chapters and removes watermarks
 - Turning pages with two pages side by side. This edition scrolls, and the arrow keys and `Space` move by a screen
 - Mac and Linux. The code builds on Linux for development, but it has only been made ready for Windows
@@ -87,6 +99,7 @@ It installs for you only and does not ask for an administrator. Uninstalling it 
 | `O` | Switch between the original and your version |
 | `F1` | All shortcuts |
 | `F11` | Full screen |
+| `F10` | Show or hide the options in full screen |
 | `Esc` | Close a panel, or go back to the library |
 
 ## Your files and privacy
@@ -123,7 +136,7 @@ Everything is Go. The window and the text are drawn with [Gio](https://gioui.org
 
 | Folder | What it does |
 | --- | --- |
-| `app/` | The app: window, library, reading page, panels and narrator |
+| `app/` | The app: window, library, reading page, panels, narrator and Be a Writer |
 | `epub/` | Opens books and exports edited copies |
 | `pdf/` | Turns a PDF into an EPUB |
 | `rules/` | Replaces words and names |
@@ -132,7 +145,8 @@ Everything is Go. The window and the text are drawn with [Gio](https://gioui.org
 | `voice/` | Downloads and runs the offline voices |
 | `store/` | Keeps the library, one folder per novel |
 | `server/` | Connects the app to everything above, inside the program. It opens no port |
-| `art/`, `write/` | Pictures and your own novels, kept so that both editions can share a library |
+| `art/` | Asks the AI tools for pictures |
+| `write/` | Keeps the novels you write and exports them |
 
 Settings and voices are kept in `%APPDATA%\TezReader`.
 

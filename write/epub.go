@@ -109,6 +109,9 @@ func (d *Desk) Export(id, dst string, pic func(string) (Pic, bool)) (err error) 
 	for i, f := range files {
 		fmt.Fprintf(&man, `<item id="c%d" href="%s" media-type="application/xhtml+xml"/>`+"\n", i, f.name)
 		fmt.Fprintf(&spine, `<itemref idref="c%d"/>`, i)
+		if i == 0 && len(files) > 2 { // the contents page follows the title page
+			spine.WriteString(`<itemref idref="nav"/>`)
+		}
 		if i > 0 {
 			fmt.Fprintf(&nav, `<li><a href="%s">%s</a></li>`+"\n", f.name, e(f.title))
 			fmt.Fprintf(&ncx, `<navPoint id="n%d" playOrder="%d"><navLabel><text>%s</text></navLabel><content src="%s"/></navPoint>`+"\n", i, i, e(f.title), f.name)

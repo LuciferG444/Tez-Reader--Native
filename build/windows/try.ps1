@@ -7,13 +7,16 @@ New-Item -ItemType Directory -Force $shots | Out-Null
 $env:TEZ_DATA = "$env:TEMP\tez-try"
 $env:TEZ_STACKS = "$env:TEMP\tez-stacks.txt"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type @'
+Add-Type -ReferencedAssemblies System.Drawing @'
 using System; using System.Runtime.InteropServices;
 public class Win {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref System.Drawing.Point p);
 }
 '@
 function Shot($name) {
@@ -57,6 +60,23 @@ Start-Process $exe -ArgumentList "`"$root\build\two.epub`"" -Wait
 Start-Sleep 2
 if ((Running) -ne 1) { throw "$(Running) copies are open after a second start" }
 Shot '4-second-start'
+
+# Be a Writer: a new novel, a few words, and its table of contents.
+function Click($x, $y) {
+  $q = New-Object System.Drawing.Point $x, $y
+  [Win]::ClientToScreen($main, [ref]$q) | Out-Null
+  [Win]::SetCursorPos($q.X, $q.Y) | Out-Null; Start-Sleep -Milliseconds 300
+  [Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
+}
+Click 42 57
+Click 54 124
+[System.Windows.Forms.SendKeys]::SendWait('The Salt Road{ENTER}'); Start-Sleep 2
+[System.Windows.Forms.SendKeys]::SendWait('"Eleven," she said.{ENTER}^iNobody^i answered.'); Start-Sleep 2; Shot '6-writer'
+Click 85 57; Start-Sleep 1; Shot '7-contents'
+$text = Get-ChildItem $env:TEZ_DATA, "$HOME\Tez Reader Library" -Recurse -Filter *.html -ErrorAction SilentlyContinue | Where-Object FullName -Match 'chapters' | Get-Content -Raw
+"Written: $text"
+if ("$text" -notmatch 'Eleven.*Nobody.*answered') { throw 'the chapter was not saved' }
+
 $p = Get-Process TezReader-Native
 "It uses $([int]($p.WorkingSet64 / 1MB)) MB of memory"
 

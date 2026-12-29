@@ -150,10 +150,10 @@ func TestExport(t *testing.T) {
 	b, err := epub.Open(out)
 	ok(t, err)
 	defer b.Close()
-	if b.Title != "Tale & <more>" || b.Author != "A \"B\"" || len(b.Spine) != 3 || len(b.TOC) != 2 || b.TOC[1].Title != "The Gate" || b.Cover != "OEBPS/pictures/p1.jpg" {
+	if b.Title != "Tale & <more>" || b.Author != "A \"B\"" || len(b.Spine) != 4 || !strings.HasSuffix(b.Spine[1].Path, "nav.xhtml") || len(b.TOC) != 2 || b.TOC[1].Title != "The Gate" || b.Cover != "OEBPS/pictures/p1.jpg" {
 		t.Fatalf("%q %q %d %+v %q", b.Title, b.Author, len(b.Spine), b.TOC, b.Cover)
 	}
-	p, err := b.Paragraphs(1)
+	p, err := b.Paragraphs(2)
 	ok(t, err)
 	if j := strings.Join(p, "|"); !strings.Contains(j, "Chapter 1") || !strings.Contains(j, "Or did he?") || !strings.Contains(j, "A lake") || strings.Contains(j, "gone") {
 		t.Fatal(j)

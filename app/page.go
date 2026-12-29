@@ -33,7 +33,15 @@ type look struct {
 	Bold, Ital, Under, Strike, Mono bool
 	Rise                            int8 // 1 raised, -1 lowered
 	Link                            int  // index+1 into block.Links
+	Tone                            uint8
 }
+
+// Tones for the writing area.
+const (
+	toneNote uint8 = 1 + iota // the number of a footnote
+	toneAdd
+	toneCut
+)
 
 type span struct {
 	Text string
@@ -327,6 +335,8 @@ type typeset struct {
 	Width int
 	Ink   color.NRGBA
 	Link  color.NRGBA
+	Cut   color.NRGBA
+	Edit  bool // spaces at the end of a line keep their width
 }
 
 // glyphs of one word part or letter, with the runes it stands for.
@@ -487,7 +497,7 @@ func (p *setPara) whole(sh *text.Shaper, t typeset, s string, l look, size float
 	if l.Rise != 0 {
 		px *= 0.7
 	}
-	sh.LayoutString(text.Parameters{Font: t.font(l), PxPerEm: fixed.Int26_6(px * 64), Alignment: al, MinWidth: t.Width, MaxWidth: t.Width, LineHeight: fixed.Int26_6(px * 64), LineHeightScale: 1, Locale: system.Locale{Direction: direction(s)}}, s)
+	sh.LayoutString(text.Parameters{Font: t.font(l), PxPerEm: fixed.Int26_6(px * 64), Alignment: al, MinWidth: t.Width, MaxWidth: t.Width, LineHeight: fixed.Int26_6(px * 64), LineHeightScale: 1, DisableSpaceTrim: t.Edit, Locale: system.Locale{Direction: direction(s)}}, s)
 	from := len(p.cl)
 	flush := func() {
 		if len(p.cl) == from {
@@ -617,7 +627,10 @@ func (p *setPara) record(sh *text.Shaper, t typeset) {
 			}
 			c := p.cl[i]
 			ink := t.Ink
-			if c.look.Link > 0 {
+			switch {
+			case c.look.Tone == toneCut:
+				ink = t.Cut
+			case c.look.Link > 0 || c.look.Tone > 0:
 				ink = t.Link
 			}
 			if len(gs) > 0 {
@@ -704,6 +717,43 @@ func (p *setPara) index(q image.Point) (int, bool) {
 	}
 	// The end of a wrapped line and the start of the next are one place.
 	return min(best, l.b), on
+}
+
+// caret gives the place of the caret before a rune: how far from the left, and
+// in which line. The end of a wrapped line and the start of the next are the
+// same rune; eol chooses the end.
+func (p *setPara) caret(i int, eol bool, al text.Alignment) (int, int) {
+	if len(p.lines) == 0 {
+		return 0, 0
+	}
+	k := 0
+	for k < len(p.lines)-1 && (i > p.lines[k].b || i == p.lines[k].b && p.lines[k+1].a == i && !eol) {
+		k++
+	}
+	l := p.lines[k]
+	if l.from == l.to {
+		if al == text.Middle {
+			return p.size.X / 2, k
+		}
+		return 0, k
+	}
+	var end cluster
+	for n, c := range p.cl[l.from:l.to] {
+		if i >= c.at && i < c.at+c.n {
+			f := fl(c.w) * float32(i-c.at) / float32(c.n)
+			if c.rtl {
+				f = fl(c.w) - f
+			}
+			return min(int(fl(c.x)+f), p.size.X), k
+		}
+		if n == 0 || c.at > end.at {
+			end = c
+		}
+	}
+	if end.rtl {
+		return end.x.Floor(), k
+	}
+	return min((end.x + end.w).Ceil(), p.size.X), k
 }
 
 func (p *setPara) linkAt(q image.Point) int {

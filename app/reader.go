@@ -117,6 +117,7 @@ func (u *ui) read(v *opened) {
 		u.nar.stop()
 		u.r.flush()
 	}
+	u.leaveWriter()
 	r := &reader{u: u, book: *v.Book, names: *v, toc: v.TOC, marks: v.Marks, cache: map[chKey]*chapter{}, edited: map[int]bool{}, tocOpen: u.set.TOC, tocSeek: true, flash: -1}
 	for _, c := range v.Edited {
 		r.edited[c] = true
@@ -1055,7 +1056,7 @@ func (k *kit) tocRow(name, label string, ind unit.Dp, on, edited bool, do func()
 		c := at(k.clicks, name)
 		for c.Clicked(gtx) {
 			gtx.Execute(op.InvalidateCmd{}) // what this changes may be drawn already
-			do()
+			k.later(do)
 		}
 		return c.Layout(gtx, func(gtx C) D {
 			pointer.CursorPointer.Add(gtx.Ops)

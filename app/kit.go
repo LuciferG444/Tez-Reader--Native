@@ -63,12 +63,13 @@ type kit struct {
 	mouse  image.Point
 	focus  string // the field that gets the keyboard in the next frame
 	menu   *menu
+	later  func(func()) // runs a click before the next frame, as it may close what is being drawn
 }
 
 func newKit(sh *text.Shaper) *kit {
 	th := material.NewTheme()
 	th.Shaper = sh
-	return &kit{th: th, p: themes["light"], clicks: map[string]*widget.Clickable{}, eds: map[string]*widget.Editor{}, lists: map[string]*widget.List{}, bars: map[string]*slider{}}
+	return &kit{th: th, p: themes["light"], clicks: map[string]*widget.Clickable{}, eds: map[string]*widget.Editor{}, lists: map[string]*widget.List{}, bars: map[string]*slider{}, later: func(f func()) { f() }}
 }
 
 func at[T any](m map[string]*T, k string) *T {
@@ -339,7 +340,7 @@ func (k *kit) btn(name, label string, b B, do func()) W {
 		for c.Clicked(gtx) {
 			gtx.Execute(op.InvalidateCmd{}) // what this changes may be drawn already
 			if do != nil {
-				do()
+				k.later(do)
 			}
 		}
 		fg, bg, line := k.p.ink, color.NRGBA{}, k.p.line
@@ -358,7 +359,10 @@ func (k *kit) btn(name, label string, b B, do func()) W {
 		case linkB:
 			fg, line = k.p.accent, color.NRGBA{}
 		case danger:
-			fg = k.p.err
+			fg, bg = k.p.err, k.p.paper
+			if over {
+				bg = mix(bg, k.p.dim, 28)
+			}
 		default:
 			bg = k.p.paper
 			if over {
@@ -802,7 +806,9 @@ func (k *kit) drawMenu(gtx C) {
 					return pad(7, 13, 3, 13, k.text(x.label, T{size: 12, color: k.p.dim, bold: true}))(gtx)
 				}
 				return k.btn("menu/"+string(rune(0x100+i)), x.label, B{look: rowB, on: x.on, key: x.key}, func() {
-					shut = true
+					if k.menu == m {
+						k.menu = nil
+					}
 					x.do()
 				})(gtx)
 			})

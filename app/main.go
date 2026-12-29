@@ -101,7 +101,9 @@ func run(u *ui, first string) error {
 	onFile = open
 	u.refresh()
 	u.pollJob()
-	open(first)
+	if open(first); first == "" && u.set.Room == "writer" {
+		u.openWriter()
+	}
 	w.Perform(system.ActionCenter)
 	var ops op.Ops
 	for {
@@ -110,6 +112,9 @@ func run(u *ui, first string) error {
 			u.nar.stop()
 			if u.r != nil {
 				u.r.flush()
+			}
+			if u.w != nil {
+				u.w.flush(false)
 			}
 			u.saveNow()
 			return e.Err

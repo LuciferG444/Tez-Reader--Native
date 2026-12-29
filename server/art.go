@@ -148,13 +148,30 @@ func (s *Server) drawing(v drawReq) (ai.Drawing, art.Picture, string, error) {
 	return d, pic, dir, nil
 }
 
-// coverDrawing asks for a front cover, from the opening of a book in the library.
+// coverDrawing asks for a front cover, from the opening of a novel.
 func (s *Server) coverDrawing(v drawReq, dir string, text [][]string, a art.Album) (ai.Drawing, art.Picture, string, error) {
-	b, err := s.book(v.Book)
-	if err != nil {
-		return ai.Drawing{}, art.Picture{}, "", err
+	var title, author, start string
+	if write.ValidID(v.Book) {
+		n, err := s.Desk.Get(v.Book)
+		if err != nil {
+			return ai.Drawing{}, art.Picture{}, "", err
+		}
+		title, author, start = n.Title, n.Author, n.About
+		for _, ch := range text {
+			for _, p := range ch {
+				if len(start) < 5000 {
+					start = strings.TrimSpace(start + "\n" + p)
+				}
+			}
+		}
+	} else {
+		b, err := s.book(v.Book)
+		if err != nil {
+			return ai.Drawing{}, art.Picture{}, "", err
+		}
+		title, author, start = b.Title, b.Author, opening(b, text, 5000)
 	}
-	r := art.Request{Title: b.Title, Author: b.Author, Scene: opening(b, text, 5000), Extra: v.Extra, Style: v.Style, Looks: a.Looks, Cover: true, Letters: v.Letters}
+	r := art.Request{Title: title, Author: author, Scene: start, Extra: v.Extra, Style: v.Style, Looks: a.Looks, Cover: true, Letters: v.Letters}
 	return ai.Drawing{Prompt: art.Prompt(r), Shape: "tall"}, art.Picture{Caption: "Cover", Tool: v.Tool}, dir, nil
 }
 

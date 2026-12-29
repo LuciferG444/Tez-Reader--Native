@@ -126,6 +126,7 @@ func (u *ui) home() {
 		u.r.flush()
 		u.r = nil
 	}
+	u.leaveWriter()
 	u.title("")
 	u.refresh()
 }
@@ -302,7 +303,7 @@ func (u *ui) views() W {
 		}
 		return u.btn("view/"+v.kind+v.v, t, c, func() { u.lib.view = v; delete(u.lists, "shelf") })
 	}
-	l := []W{pad(14, 13, 8, 13, u.text("Tez Reader", T{size: 17, bold: true})), row(view{"all", ""}, "All novels")}
+	l := []W{pad(14, 13, 8, 13, u.text("Tez Reader", T{size: 17, bold: true})), row(view{"all", ""}, "All novels"), u.btn("writer", "Be a Writer", B{look: rowB}, u.openWriter), pad(10, 0, 4, 0, u.hr())}
 	for _, s := range statuses {
 		l = append(l, row(view{"status", s.v}, s.t))
 	}
