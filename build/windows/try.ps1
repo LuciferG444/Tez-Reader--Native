@@ -7,8 +7,9 @@ New-Item -ItemType Directory -Force $shots | Out-Null
 $env:TEZ_DATA = "$env:TEMP\tez-try"
 $env:TEZ_STACKS = "$env:TEMP\tez-stacks.txt"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -ReferencedAssemblies System.Drawing @'
+Add-Type @'
 using System; using System.Runtime.InteropServices;
+public struct Pt { public int X, Y; }
 public class Win {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
@@ -16,7 +17,7 @@ public class Win {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
-  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref System.Drawing.Point p);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Pt p);
 }
 '@
 function Shot($name) {
@@ -63,7 +64,7 @@ Shot '4-second-start'
 
 # Be a Writer: a new novel, a few words, and its table of contents.
 function Click($x, $y) {
-  $q = New-Object System.Drawing.Point $x, $y
+  $q = New-Object Pt; $q.X = $x; $q.Y = $y
   [Win]::ClientToScreen($main, [ref]$q) | Out-Null
   [Win]::SetCursorPos($q.X, $q.Y) | Out-Null; Start-Sleep -Milliseconds 300
   [Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
