@@ -109,6 +109,7 @@ type dialog struct {
 	head, foot func() W     // lines that do not scroll
 	stay       func() bool  // asked at Esc: true keeps it open
 	picture    func([]byte) // takes a picture that is pasted
+	file       func(string) // takes a file that is dropped
 	tag        bool
 	size       image.Point
 }
@@ -123,9 +124,10 @@ type ui struct {
 	mineText string
 	mineOf   string // the novel it is from
 
-	srv *server.Server
-	h   http.Handler
-	win *app.Window
+	srv  *server.Server
+	h    http.Handler
+	lost bool // the novel on screen is being loaded again
+	win  *app.Window
 
 	mu    sync.Mutex
 	queue []func()
@@ -158,6 +160,7 @@ type ui struct {
 
 func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
 	u := &ui{kit: newKit(sh), srv: srv, h: srv, file: filepath.Join(dir, "native.json"), wake: func() {}}
+	place.lost = func() { u.post(u.placeLost) }
 	u.set = prefs{Theme: "light", Marks: true, Lang: "English", Task: "translate", Cast: true, AutoNext: true, Font: defaultFont, TOC: true, CoverTitle: true}
 	if _, err := os.Stat(u.file); err != nil {
 		var s struct{ UI json.RawMessage }
@@ -541,7 +544,7 @@ func (u *ui) setMenu() []entry {
 }
 
 func (u *ui) helpMenu() []entry {
-	return []entry{{label: "Keyboard shortcuts", key: "F1", do: u.keysBox}, {label: "How to use Tez Reader", do: u.guideBox}, {}, {label: "About", do: u.aboutBox}}
+	return []entry{{label: "Keyboard shortcuts", key: "F1", do: u.keysBox}, {label: "What everything does", do: u.guideBox}, {}, {label: "About", do: u.aboutBox}}
 }
 
 // panelOr opens a panel beside the page, or the same content as a dialog when
@@ -591,29 +594,6 @@ func (u *ui) keysBox() {
 			}
 		}
 		return append(l, flow(8, u.btn("close", "Close", B{look: mainB}, u.shut)))
-	})
-}
-
-func (u *ui) guideBox() {
-	guide := [][2]string{
-		{"Open a novel", "Choose File, then Open book, or drop a file on the window. EPUB, PDF and ZIP files work. The library keeps its own copy."},
-		{"Get a novel from a link", "Choose File, then Novel from a link, and paste the address of the page that lists the chapters. New chapters are added when they come out. You can change that under Settings, New chapters."},
-		{"Fix a wrong name", "Select the word in the text and choose Fix word. You can change it in this novel or in all of them."},
-		{"Tidy up a novel", "On the page of a novel, choose Refine for its title, author, summary, cover and text. Remove watermarks takes out the lines that websites add. Remove translation brings the original back."},
-		{"Translate", "Open AI, choose your tool and language, then this chapter or the whole novel. To see the text from before, use the Original button at the top."},
-		{"Listen", "Press Listen. The narrator reads the text on the page, original or translated, with a voice for its language."},
-		{"Notes and bookmarks", "Select words and choose Note, or use the bookmark sign at the top."},
-		{"Pictures", "Press I while reading to have your AI tool draw a scene or a character, or to paste a picture of your own. A picture you keep stands in the text. Cover, in the menu of a novel, works the same way."},
-		{"Pages, colors and full screen", "Aa has the text size and turns scrolling into pages. The round color sign at the top right changes the color and the light or dark theme of the whole app. Full screen is beside it."},
-		{"Write your own novel", "Choose Be a Writer in the library or in the File menu. Your words are saved as you type. The table of contents page is where you add, rename and reorder chapters. Focus hides everything but the page."},
-		{"Take a novel elsewhere", "Choose File, then Export. You get a new EPUB with your changes and translations."},
-	}
-	u.show(560, u.shut, func() []W {
-		l := []W{u.h2("How to use Tez Reader")}
-		for _, g := range guide {
-			l = append(l, stack(2, u.label(g[0]), u.text(g[1], T{})))
-		}
-		return append(l, flow(8, u.btn("close", "Close", B{look: mainB}, u.shut), u.btn("keys", "Keyboard shortcuts", B{}, u.keysBox)))
 	})
 }
 

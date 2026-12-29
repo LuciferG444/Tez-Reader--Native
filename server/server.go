@@ -94,6 +94,12 @@ type Server struct {
 	web   webState
 	webWG sync.WaitGroup
 
+	shiftMu sync.Mutex
+	shifts  map[string]int
+	updMu   sync.Mutex
+	upd     *updSeen
+	closing []*epub.Book // guarded by mu; closed soon
+
 	jobMu sync.Mutex
 	job   *job
 }
@@ -186,7 +192,13 @@ func (s *Server) keep(b *epub.Book) {
 	for id, o := range s.open {
 		if id != busy {
 			// Requests in flight may still be reading; close a little later.
-			time.AfterFunc(30*time.Second, o.Close)
+			s.closing = append(s.closing, o)
+			time.AfterFunc(30*time.Second, func() {
+				o.Close()
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				s.closing = slices.DeleteFunc(s.closing, func(b *epub.Book) bool { return b == o })
+			})
 			delete(s.open, id)
 			delete(s.text, id)
 		}
@@ -215,6 +227,13 @@ func (s *Server) openPath(p string) (any, error) {
 			return nil, errors.New("that file could not be found")
 		}
 		return nil, err
+	}
+	// The library's copy may hold more chapters by now than the file it was made from.
+	if at := s.St.BookPath(b.ID); at != "" && at != p {
+		if mine, err := s.book(b.ID); err == nil {
+			b.Close()
+			return s.opened(mine)
+		}
 	}
 	s.mu.Lock()
 	if old := s.open[b.ID]; old != nil {
@@ -254,7 +273,7 @@ func (s *Server) opened(b *epub.Book) (any, error) {
 	if b.Own.About == nil {
 		sum, _ = m.Apply(sum)
 	}
-	return map[string]any{"web": s.webView(b.ID), "summary": sum, "ownSummary": b.Own.About != nil, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
+	return map[string]any{"shift": s.shiftOf(b.ID), "web": s.webView(b.ID), "summary": sum, "ownSummary": b.Own.About != nil, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
 }
 
 func makeCover(b *epub.Book, dst string) {
@@ -427,6 +446,11 @@ func (s *Server) get(p string, f func(r *http.Request) (any, error)) { s.handle(
 
 func (s *Server) handle(p string, f func(r *http.Request) (any, error)) {
 	s.mux.HandleFunc(p, func(w http.ResponseWriter, r *http.Request) {
+		if id, n, ok := strings.Cut(r.Header.Get("X-Place"), ":"); ok && n != strconv.Itoa(s.shiftOf(id)) {
+			w.Header().Set("X-Moved", "1")
+			fail(w, errors.New("new chapters came in, so the novel is loaded again"))
+			return
+		}
 		v, err := f(r)
 		if err != nil {
 			fail(w, err)
@@ -524,7 +548,11 @@ func (s *Server) routes() {
 	post(s, "/api/progress", func(v struct {
 		Book string `json:"b"`
 		store.Progress
+		Shift *int `json:"shift"`
 	}) (any, error) {
+		if v.Shift != nil && *v.Shift != s.shiftOf(v.Book) {
+			return ok{}, nil // from before chapters got new numbers
+		}
 		return ok{}, s.St.SetProgress(v.Book, v.Progress)
 	})
 	s.get("/api/toc", func(r *http.Request) (any, error) {
@@ -620,6 +648,7 @@ func (s *Server) routes() {
 
 	s.libraryRoutes()
 	s.webRoutes()
+	s.updateRoutes()
 	s.refineRoutes()
 	s.get("/api/opening", func(*http.Request) (any, error) {
 		return map[string]int64{"done": pdf.Done.Load(), "total": pdf.Total.Load()}, nil

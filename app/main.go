@@ -99,7 +99,13 @@ func run(u *ui, first string) error {
 	w.Option(app.Title(appName), app.Size(unit.Dp(W), unit.Dp(H)), app.MinSize(520, 400))
 	open := func(p string) {
 		if p != "" {
-			u.post(func() { u.openBook(obj{"path": p}) })
+			u.post(func() {
+				if u.dlg != nil && u.dlg.file != nil {
+					u.dlg.file(p)
+					return
+				}
+				u.openBook(obj{"path": p})
+			})
 		}
 	}
 	onFile = open

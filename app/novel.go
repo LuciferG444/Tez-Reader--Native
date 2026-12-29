@@ -41,6 +41,7 @@ func (u *ui) novel(v *opened, orig bool) {
 	n := &novel{v: v, orig: orig, all: all}
 	n.list.Axis, n.list.Position = layout.Vertical, at
 	u.nv, u.menu, u.blur = n, nil, true
+	place.set(v.Book.ID, v.Shift)
 	u.title(v.Book.Title)
 	u.refresh()
 	if len(v.Edited) == 0 {
@@ -78,6 +79,8 @@ func (u *ui) changedNovel(id string, v *opened) {
 	put := func(v *opened) {
 		switch {
 		case v.Book == nil:
+		case r != nil && u.r == r && v.Shift != r.names.Shift:
+			u.reread(v)
 		case r != nil && u.r == r:
 			b := *v.Book
 			b.Progress = r.book.Progress
@@ -138,7 +141,7 @@ func (u *ui) novelKey(k key.Event, ctrl bool) {
 
 // novelItems are what can be done with a novel, for menus.
 func (u *ui) novelItems(id string) []entry {
-	l := []entry{{label: "Edit details…", do: func() { u.details(id) }}, {label: "Cover…", do: func() { u.coverBox(id) }}, {label: "Refine…", do: func() { u.refineBox(id) }},
+	l := []entry{{label: "Edit details…", do: func() { u.details(id) }}, {label: "Cover…", do: func() { u.coverBox(id) }}, {label: "Refine…", do: func() { u.refineBox(id) }}, {label: "Update novel…", do: func() { u.updateBox(id) }},
 		{label: "Remove watermarks…", do: func() { u.cutBox(newCut("", true), id) }}, {label: "Remove translation…", do: func() { u.dropBox(id) }}, {}}
 	if w := u.webMenu(id); w != nil {
 		l = append(append(l, w...), entry{})
@@ -321,7 +324,7 @@ func (u *ui) novelTop(n *novel, b store.Entry, count, now int, started bool) W {
 		}
 		about := stack(10, stack(4, u.text(b.Title, T{size: 27, bold: true, serif: true}), by),
 			flow(14, u.text(name, T{size: 13, color: u.p.accent, bold: true}), u.text(where, T{size: 13, color: u.p.dim}), stars), bar,
-			flow(8, u.btn("nv/go", label, B{look: mainB}, func() { n.read(u, nil, 0) }), again, u.btn("nv/edit", "Edit details", B{}, func() { u.details(b.ID) }), u.btn("nv/refine", "Refine", B{}, func() { u.refineBox(b.ID) })),
+			flow(8, u.btn("nv/go", label, B{look: mainB}, func() { n.read(u, nil, 0) }), again, u.btn("nv/edit", "Edit details", B{}, func() { u.details(b.ID) }), u.btn("nv/refine", "Refine", B{}, func() { u.refineBox(b.ID) }), u.btn("nv/update", "Update", B{}, func() { u.updateBox(b.ID) })),
 			u.webLine("nv/web", b.ID), pad(12, 0, 0, 0, u.summary(n, v)), note)
 		return pad(28, 0, 0, 0, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx, layout.Rigid(func(gtx C) D {

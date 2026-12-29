@@ -178,6 +178,7 @@ type opened struct {
 	Choose []string     `json:"choose"`
 	Path   string       `json:"path"`
 	Web    *webView     `json:"web"`
+	Shift  int          `json:"shift"` // see place
 
 	Summary    string `json:"summary"`
 	OwnSummary bool   `json:"ownSummary"`

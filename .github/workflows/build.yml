@@ -72,6 +72,8 @@ jobs:
           **What it does**
 
           - Opens EPUB and PDF novels, and gets a novel from a link. New chapters are added when they come out
+          - Updates a novel that is not complete, from a newer file or a link, and keeps your place, notes, fixes and translations
+          - Explains every feature under Help
           - Fixes names and words across a whole novel, and translates with your own AI tools
           - Reads aloud offline, with a voice for each character
           - Gives any novel a cover: your own picture, or one that AI makes

@@ -136,6 +136,7 @@ func (u *ui) readAt(v *opened, orig bool, ch int, to *dest) {
 	r.list.Axis = layout.Vertical
 	u.shut()
 	u.r, u.menu = r, nil
+	place.set(r.book.ID, v.Shift)
 	u.pd = panelData{}
 	u.title(r.book.Title)
 	u.refresh()
@@ -463,7 +464,7 @@ func (r *reader) moved() {
 		return
 	}
 	r.at, r.frac = at, f
-	r.pend = &obj{"b": r.book.ID, "ch": r.ch, "block": at, "frac": f}
+	r.pend = &obj{"b": r.book.ID, "ch": r.ch, "block": at, "frac": f, "shift": r.names.Shift}
 	if r.pendTimer == nil {
 		r.pendTimer = time.AfterFunc(700*time.Millisecond, func() { r.u.post(func() { r.pendTimer = nil; r.flushSoon() }) })
 	}

@@ -14,6 +14,7 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Opens **EPUB** and **PDF** files, and **ZIP** files that hold books. You can also drop a file on the window.
 - Gets a novel **from a link**: paste the address of its page on a website, check the chapter list, and it becomes a book in your library. You can read while the rest comes in.
 - Looks for **new chapters** twice a day while it is open, or when you ask, and adds them at the end. Your place, notes, edits and name fixes stay.
+- **Updates a novel** that is not complete, from a newer EPUB, PDF or ZIP, or from a link. You see which chapters are new, they go to their right place, also in the middle, and everything you did in the novel stays. An update from a file can be undone.
 - PDF novels are turned into normal flowing text with chapters.
 - Each novel has its own page with its cover, summary, progress and chapters.
 - The whole app comes in **blue, green or red**, each from light to black. The round sign at the top right changes it. The page can also have any background and text color.

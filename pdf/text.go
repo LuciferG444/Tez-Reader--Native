@@ -36,6 +36,18 @@ func clean(s string) string {
 	}, s)
 }
 
+// twice takes the letters off the end of a that b starts with. Where two runs
+// overlap, as in "T" and "The" with tight spacing, both name the shared letters.
+func twice(a, b string) string {
+	r, n := []rune(a), []rune(b)
+	for k := min(3, len(r), len(n)); k > 0; k-- {
+		if string(r[len(r)-k:]) == string(n[:k]) && strings.TrimSpace(string(n[:k])) != "" {
+			return string(r[:len(r)-k])
+		}
+	}
+	return a
+}
+
 // toLines joins the runs of one printed line, which break wherever the font
 // changes, and flips distances to count from the top of the page.
 func toLines(page int, h float64, rects []*responses.GetPageTextStructuredRect) []line {
@@ -61,6 +73,7 @@ func toLines(page int, h float64, rects []*responses.GetPageTextStructuredRect) 
 			out = out[:len(out)-1]
 		}
 	}
+	right := 0.0 // where the last run ends
 	for _, r := range rects {
 		t := clean(r.Text)
 		q := line{page: page, l: r.PointPosition.Left, r: r.PointPosition.Right, t: h - r.PointPosition.Top, b: h - r.PointPosition.Bottom}
@@ -83,18 +96,24 @@ func toLines(page int, h float64, rects []*responses.GetPageTextStructuredRect) 
 			o := &out[len(out)-1]
 			over := min(o.b, q.b) - max(o.t, q.t)
 			if over >= .5*min(o.b-o.t, q.b-q.t) && q.l > o.r-size && q.l-o.r < 3*size || strings.TrimSpace(t) == "" {
+				if q.l < right && over > 0 {
+					last := &o.spans[len(o.spans)-1]
+					last.text = twice(last.text, t)
+				}
 				if last := o.spans[len(o.spans)-1].text; q.l-o.r > .18*size && spaced(last, t) {
 					sp.text = " " + t
 				}
 				if strings.TrimSpace(t) != "" {
 					o.r, o.t, o.b = max(o.r, q.r), min(o.t, q.t), max(o.b, q.b)
 				}
+				right = q.r
 				o.spans = append(o.spans, sp)
 				weight[size] += n
 				continue
 			}
 			flush()
 		}
+		right = q.r
 		q.spans = []span{sp}
 		out = append(out, q)
 		weight[size] += n

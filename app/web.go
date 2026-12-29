@@ -170,6 +170,10 @@ func (u *ui) webFresh() {
 		if err != nil || u.r != r || v.Book == nil {
 			return
 		}
+		if v.Shift != r.names.Shift {
+			u.reread(v)
+			return
+		}
 		more := v.Book.Chapters != r.book.Chapters
 		r.names.Web, r.book.Chapters = v.Web, v.Book.Chapters
 		if more {

@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
+	"sync"
 )
 
 // reply collects an answer of the engine, which runs inside this program. No
@@ -27,12 +30,17 @@ func ask(ctx context.Context, h http.Handler, method, path string, in any) ([]by
 			return nil, err
 		}
 	}
+	sent := body.Bytes()
 	q, err := http.NewRequestWithContext(ctx, method, path, &body)
 	if err != nil {
 		return nil, err
 	}
+	old := place.mark(q, path, sent)
 	w := &reply{head: http.Header{}, code: 200}
 	h.ServeHTTP(w, q)
+	if old && w.head.Get("X-Moved") != "" {
+		place.lost()
+	}
 	if w.code >= 400 {
 		var e struct{ Error string }
 		if json.Unmarshal(w.body.Bytes(), &e) == nil && e.Error != "" {
@@ -60,6 +68,41 @@ func post[T any](h http.Handler, path string, in any) (v T, err error) {
 		err = json.Unmarshal(b, &v)
 	}
 	return v, err
+}
+
+// place is the novel on screen, and how often its chapters had got new numbers
+// when it was loaded. The engine refuses requests that still use old numbers.
+var place placed
+
+type placed struct {
+	mu   sync.Mutex
+	id   string
+	n    int
+	lost func()
+}
+
+func (p *placed) set(id string, n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.id, p.n = id, n
+}
+
+func (p *placed) mark(q *http.Request, path string, body []byte) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.id == "" || p.lost == nil || !strings.HasPrefix(path, "/api/") {
+		return false
+	}
+	for _, x := range []string{"open", "update", "web", "library"} {
+		if r, ok := strings.CutPrefix(path, "/api/"+x); ok && (r == "" || r[0] == '/' || r[0] == '?') {
+			return false
+		}
+	}
+	if !strings.Contains(path, "b="+p.id) && !bytes.Contains(body, []byte(`"b":"`+p.id+`"`)) {
+		return false
+	}
+	q.Header.Set("X-Place", p.id+":"+strconv.Itoa(p.n))
+	return true
 }
 
 type obj = map[string]any
