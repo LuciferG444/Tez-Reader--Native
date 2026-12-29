@@ -5,11 +5,14 @@ $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $shots = "$root\build\shots"
 New-Item -ItemType Directory -Force $shots | Out-Null
 $env:TEZ_DATA = "$env:TEMP\tez-try"
+$env:TEZ_STACKS = "$env:TEMP\tez-stacks.txt"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public class Win {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 }
 '@
@@ -40,7 +43,10 @@ while ((Main) -eq 0) {
 Start-Sleep 5
 Shot '1-reading'
 $main = Main
-[Win]::SetForegroundWindow($main) | Out-Null
+# Windows lets a program take the front only after a key was pressed.
+[Win]::keybd_event(0x7E, 0, 0, [IntPtr]::Zero); [Win]::keybd_event(0x7E, 0, 2, [IntPtr]::Zero)
+"To the front: $([Win]::SetForegroundWindow($main)), window $main"
+Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait('n'); Start-Sleep 2; Shot '2-names'
 [System.Windows.Forms.SendKeys]::SendWait('^o'); Start-Sleep 3; Shot '3-open'
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
@@ -55,7 +61,12 @@ $p = Get-Process TezReader-Native
 "It uses $([int]($p.WorkingSet64 / 1MB)) MB of memory"
 
 [Win]::PostMessage($main, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-if (!$p.WaitForExit(8000)) { throw 'the app did not close' }
+if (!$p.WaitForExit(8000)) {
+  Shot '5-not-closed'
+  "Window $main, enabled $([Win]::IsWindowEnabled($main)), now $(Main), answers $((Get-Process TezReader-Native).Responding)"
+  Get-Content $env:TEZ_STACKS
+  throw 'the app did not close'
+}
 if (!(Test-Path "$env:TEZ_DATA\native.json")) { throw 'the settings were not saved' }
 
 Start-Process "$env:LOCALAPPDATA\Programs\TezReaderNative\uninstall.exe" -ArgumentList '/S' -Wait

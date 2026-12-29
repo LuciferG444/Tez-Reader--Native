@@ -27,6 +27,9 @@ type drawReq struct {
 	Shape  string `json:"shape"`
 	Tool   string `json:"tool"`
 	Scene  string `json:"scene"` // the words themselves, from the writing area
+
+	Cover   bool `json:"cover"`   // a front cover for the novel
+	Letters bool `json:"letters"` // with its title written on it
 }
 
 // artJob is the one picture being drawn, or the last one.
@@ -97,6 +100,9 @@ func (s *Server) drawing(v drawReq) (ai.Drawing, art.Picture, string, error) {
 	if err != nil {
 		return fail(err)
 	}
+	if v.Cover {
+		return s.coverDrawing(v, dir, text, a)
+	}
 	v.Who = strings.TrimSpace(v.Who)
 	r := art.Request{Title: title, Who: v.Who, Extra: v.Extra, Style: v.Style, Shape: v.Shape, Looks: a.Looks}
 	pic := art.Picture{Who: v.Who, Caption: v.Who, Ch: v.Ch, Tool: v.Tool}
@@ -140,6 +146,16 @@ func (s *Server) drawing(v drawReq) (ai.Drawing, art.Picture, string, error) {
 	}
 	d.Prompt = art.Prompt(r)
 	return d, pic, dir, nil
+}
+
+// coverDrawing asks for a front cover, from the opening of a book in the library.
+func (s *Server) coverDrawing(v drawReq, dir string, text [][]string, a art.Album) (ai.Drawing, art.Picture, string, error) {
+	b, err := s.book(v.Book)
+	if err != nil {
+		return ai.Drawing{}, art.Picture{}, "", err
+	}
+	r := art.Request{Title: b.Title, Author: b.Author, Scene: opening(b, text, 5000), Extra: v.Extra, Style: v.Style, Looks: a.Looks, Cover: true, Letters: v.Letters}
+	return ai.Drawing{Prompt: art.Prompt(r), Shape: "tall"}, art.Picture{Caption: "Cover", Tool: v.Tool}, dir, nil
 }
 
 var looksRE = regexp.MustCompile(`(?i)\b(hair|eyes?|face|skin|tall|short|slim|slender|thin|muscular|beautiful|handsome|pretty|robes?|dress|dressed|wore|wearing|clothes|cloak|armou?r|uniform|scar|beard|old man|young|years old|looked like|appearance|figure|lips|horns?|wings?|ears?|tail)\b`)

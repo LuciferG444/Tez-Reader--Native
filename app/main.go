@@ -4,8 +4,10 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing/fstest"
+	"time"
 
 	"gioui.org/app"
 	"gioui.org/io/system"
@@ -36,6 +38,14 @@ func bookArg(args []string, dir string) string {
 func main() {
 	if voice.Main() {
 		return
+	}
+	if f := os.Getenv("TEZ_STACKS"); f != "" { // to see what the app waits for
+		go func() {
+			for range time.Tick(time.Second) {
+				b := make([]byte, 1<<20)
+				_ = os.WriteFile(f, b[:runtime.Stack(b, true)], 0o600)
+			}
+		}()
 	}
 	cwd, _ := os.Getwd()
 	first := bookArg(os.Args[1:], cwd)
@@ -92,6 +102,7 @@ func run(u *ui, first string) error {
 	u.refresh()
 	u.pollJob()
 	open(first)
+	w.Perform(system.ActionCenter)
 	var ops op.Ops
 	for {
 		switch e := w.Event().(type) {

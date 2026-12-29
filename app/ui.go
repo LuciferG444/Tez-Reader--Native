@@ -30,27 +30,30 @@ const appName = "Tez Reader - Native"
 // prefs are the person's choices. The names match those of the first Tez
 // Reader, whose choices are taken over on the first start.
 type prefs struct {
-	Theme    string                       `json:"theme"`
-	Paper    string                       `json:"paper"`
-	Ink      string                       `json:"ink"`
-	Size     float32                      `json:"size"`
-	Lead     float32                      `json:"lead"`
-	Width    float32                      `json:"width"`
-	Font     string                       `json:"font"`
-	Marks    bool                         `json:"marks"`
-	Lang     string                       `json:"lang"`
-	Task     string                       `json:"task"`
-	Extra    string                       `json:"extra"`
-	Sort     string                       `json:"sort"`
-	Voice    string                       `json:"voice"`
-	VoiceM   string                       `json:"voiceM"`
-	VoiceF   string                       `json:"voiceF"`
-	VoiceBy  map[string]map[string]string `json:"voiceBy"`
-	Cast     bool                         `json:"cast"`
-	Rate     float32                      `json:"rate"`
-	AutoNext bool                         `json:"autoNext"`
-	TOC      bool                         `json:"toc"`
-	W, H     int
+	Theme      string                       `json:"theme"`
+	Paper      string                       `json:"paper"`
+	Ink        string                       `json:"ink"`
+	Size       float32                      `json:"size"`
+	Lead       float32                      `json:"lead"`
+	Width      float32                      `json:"width"`
+	Font       string                       `json:"font"`
+	Marks      bool                         `json:"marks"`
+	Lang       string                       `json:"lang"`
+	Task       string                       `json:"task"`
+	Extra      string                       `json:"extra"`
+	Sort       string                       `json:"sort"`
+	Voice      string                       `json:"voice"`
+	VoiceM     string                       `json:"voiceM"`
+	VoiceF     string                       `json:"voiceF"`
+	VoiceBy    map[string]map[string]string `json:"voiceBy"`
+	Cast       bool                         `json:"cast"`
+	Rate       float32                      `json:"rate"`
+	AutoNext   bool                         `json:"autoNext"`
+	TOC        bool                         `json:"toc"`
+	Drawer     string                       `json:"drawer"` // the AI tool for covers
+	Style      string                       `json:"artStyle"`
+	CoverTitle bool                         `json:"coverTitle"`
+	W, H       int
 }
 
 func (p *prefs) fix() {
@@ -111,11 +114,13 @@ type ui struct {
 	ai  aiState
 	nar *narrator
 	pd  panelData
+	cov coverState
+	top topState
 }
 
 func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
 	u := &ui{kit: newKit(sh), srv: srv, h: srv, file: filepath.Join(dir, "native.json"), wake: func() {}}
-	u.set = prefs{Theme: "light", Marks: true, Lang: "English", Task: "translate", Cast: true, AutoNext: true, Font: defaultFont, TOC: true}
+	u.set = prefs{Theme: "light", Marks: true, Lang: "English", Task: "translate", Cast: true, AutoNext: true, Font: defaultFont, TOC: true, CoverTitle: true}
 	if _, err := os.Stat(u.file); err != nil {
 		var s struct{ UI json.RawMessage }
 		if s, err = get[struct{ UI json.RawMessage }](u.h, "/api/settings"); err == nil && len(s.UI) > 0 {
@@ -376,6 +381,7 @@ func (u *ui) press(gtx C, k key.Event) {
 
 func (u *ui) fullscreen() {
 	u.full = !u.full
+	u.peek()
 	if u.win == nil {
 		return
 	}
@@ -413,7 +419,7 @@ func (u *ui) fileMenu() []entry {
 	}
 	l = append(l, entry{})
 	if u.r != nil {
-		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Export as EPUB…", do: func() { u.export(u.r.book.ID) }}, entry{label: "Status, rating and collections…", do: func() { u.details(u.r.book.ID) }}, entry{})
+		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Export as EPUB…", do: func() { u.export(u.r.book.ID) }}, entry{label: "Status, rating and collections…", do: func() { u.details(u.r.book.ID) }}, entry{label: "Cover…", do: func() { u.coverBox(u.r.book.ID) }}, entry{})
 	}
 	return append(l, entry{label: "Library folder…", do: u.folderBox}, entry{}, entry{label: "Exit", do: u.quit})
 }
@@ -453,7 +459,7 @@ var shortcuts = []struct {
 	title string
 	keys  [][2]string
 }{
-	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen"}}},
+	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen. Move the mouse to the top for the options"}}},
 	{"Reading", [][2]string{{"← → Space", "Turn the page"}, {"Ctrl+← Ctrl+→", "Previous or next chapter"}, {"O", "Switch between the original and your changed text"}, {"Ctrl+F", "Search"}, {"Ctrl++ Ctrl+-", "Larger or smaller text"}, {"C", "Chapters"}, {"B", "Bookmark this place"}, {"M", "Bookmarks and notes"}, {"N", "Names and words"}, {"A", "AI"}, {"Ctrl+C", "Copy the selected text"}, {"Esc", "Close a panel, or go back to the library"}}},
 	{"Narrator", [][2]string{{"L", "Listen or pause"}, {"S", "Skip one paragraph"}, {"W", "Back one paragraph"}}},
 }

@@ -316,6 +316,12 @@ func pickOpen() (string, error) {
 		filter: filter("Books (EPUB, PDF, ZIP)", "*.epub;*.pdf;*.zip", "All files", "*.*")}, "")
 }
 
+func pickPicture() (string, error) {
+	const fileMustExist, hideReadOnly = 0x1000, 0x4
+	return fileBox("GetOpenFileNameW", openFileName{title: wstr("Choose a picture"), flags: fileMustExist | hideReadOnly,
+		filter: filter("Pictures (JPEG, PNG, WebP, GIF)", "*.jpg;*.jpeg;*.png;*.webp;*.gif", "All files", "*.*")}, "")
+}
+
 func pickSave(name, dir string) (string, error) {
 	const overwritePrompt = 0x2
 	o := openFileName{title: wstr("Save"), flags: overwritePrompt}

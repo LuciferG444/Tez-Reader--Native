@@ -429,7 +429,7 @@ func (u *ui) bookCell(b store.Entry) W {
 }
 
 func (u *ui) bookMenu(b store.Entry) []entry {
-	return []entry{{label: "Read", do: func() { u.openBook(obj{"id": b.ID}) }}, {label: "Status, rating and collections…", do: func() { u.details(b.ID) }}, {label: "Export as EPUB…", do: func() { u.export(b.ID) }}, {label: "Open its folder", do: func() { u.showFolder(b.ID) }}, {}, {label: "Remove from library…", do: func() { u.remove(b) }}}
+	return []entry{{label: "Read", do: func() { u.openBook(obj{"id": b.ID}) }}, {label: "Status, rating and collections…", do: func() { u.details(b.ID) }}, {label: "Cover…", do: func() { u.coverBox(b.ID) }}, {label: "Export as EPUB…", do: func() { u.export(b.ID) }}, {label: "Open its folder", do: func() { u.showFolder(b.ID) }}, {}, {label: "Remove from library…", do: func() { u.remove(b) }}}
 }
 
 func (u *ui) remove(b store.Entry) {
@@ -699,7 +699,7 @@ func (u *ui) details(id string) {
 			u.labeled("Rating", u.stars("d/stars", b.Rating, func(n int) { u.setBook(id, obj{"rating": n}) })),
 			u.labeled("Collections", stack(7, append(cols, flow(8, u.field("addcol", F{hint: "New collection name", width: 240, enter: add}), u.btn("d/add", "Add", B{}, add)))...)),
 			u.labeled("Your notes about this novel", u.field("note/"+id, F{tall: 90})),
-			flow(8, u.btn("d/done", "Done", B{look: mainB}, done), u.btn("d/folder", "Open its folder", B{}, func() { u.showFolder(id) }), u.btn("d/rm", "Remove from library", B{look: danger}, func() { u.remove(*b) }))}
+			flow(8, u.btn("d/done", "Done", B{look: mainB}, done), u.btn("d/cover", "Cover…", B{}, func() { done(); u.coverBox(id) }), u.btn("d/folder", "Open its folder", B{}, func() { u.showFolder(id) }), u.btn("d/rm", "Remove from library", B{look: danger}, func() { u.remove(*b) }))}
 	})
 }
 
