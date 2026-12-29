@@ -131,3 +131,52 @@ func TestPictures(t *testing.T) {
 		t.Fatal(len(a.Pictures))
 	}
 }
+
+func TestCovers(t *testing.T) {
+	c, id := setup(t, 3, 6)
+	var got ai.Drawing
+	c.s.Draw = func(_ context.Context, _ ai.Config, d ai.Drawing) ([]byte, error) { got = d; return pngOf(800, 1200), nil }
+	b, err := c.s.book(id)
+	must(t, err)
+	req := map[string]any{"b": id, "cover": true, "letters": true, "style": "ink", "extra": "a red moon", "tool": "codex"}
+	must(t, c.call("/api/art/draw", req, nil))
+	var st artState
+	for range 200 {
+		must(t, c.call("/api/art/job", nil, &st))
+		if st.Status != "drawing" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	text := epub.Plain(c.s.visible(b)[0][1])
+	for _, w := range []string{"front cover", "Write the title", b.Title, "a red moon", "Style: ink", text} {
+		if !strings.Contains(got.Prompt, w) {
+			t.Errorf("no %q in %s", w, got.Prompt)
+		}
+	}
+	if st.Status != "done" || got.Shape != "tall" {
+		t.Fatalf("%+v %q", st, got.Shape)
+	}
+	// Nothing changes until the picture is chosen.
+	if b.Own.Cover {
+		t.Fatal("the cover changed by itself")
+	}
+	must(t, c.call("/api/refine/cover", map[string]any{"b": id, "pic": st.Picture}, nil))
+	if b, err = c.s.book(id); err != nil || !b.Own.Cover {
+		t.Fatal("the cover was not saved", err)
+	}
+	if c.call("/api/refine/cover", map[string]any{"b": id, "pic": "../x"}, nil) == nil {
+		t.Fatal("took a picture that does not exist")
+	}
+	must(t, c.call("/api/refine/cover", map[string]any{"b": id}, nil))
+	if b, _ = c.s.book(id); b.Own.Cover {
+		t.Fatal("the first cover did not come back")
+	}
+
+	req["letters"] = false
+	var p struct{ Prompt string }
+	must(t, c.call("/api/art/prompt", req, &p))
+	if strings.Contains(p.Prompt, "Write the title") || !strings.Contains(p.Prompt, "Do not put any words") {
+		t.Fatal(p.Prompt)
+	}
+}

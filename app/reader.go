@@ -83,6 +83,7 @@ type reader struct {
 	sets    map[int]*setPara
 	list    widget.List
 	vis     []shown
+	seenPos layout.Position // of the last frame
 	heights map[int]int
 	view    image.Point
 	col     image.Rectangle // the text column in the view
@@ -681,6 +682,7 @@ func (r *reader) pointer(gtx C) {
 				continue
 			}
 			gtx.Execute(key.FocusCmd{Tag: &r.u.keyTag})
+			r.u.top.open = false
 			s, _, on := r.hit(q)
 			if gtx.Now.Sub(r.clickAt) < 400*time.Millisecond && abs(q.X-r.pressAt.X)+abs(q.Y-r.pressAt.Y) < gtx.Dp(8) {
 				r.clicks++
@@ -813,6 +815,8 @@ func (r *reader) press(gtx C, k key.Event, ctrl bool) {
 			r.tools, r.pop, r.hasSel = false, nil, false
 		case r.panel != "":
 			r.togglePanel(r.panel)
+		case u.top.open:
+			u.top.open = false
 		case u.full:
 			u.fullscreen()
 		default:
@@ -883,6 +887,7 @@ func (r *reader) switchText(orig bool) {
 func (r *reader) canSwitch() bool { return len(r.edited) > 0 || r.names.Fixes > 0 || r.orig }
 
 func (r *reader) togglePanel(n string) {
+	r.u.top.open = false
 	if r.panel == n {
 		r.panel = ""
 		return
@@ -901,9 +906,9 @@ func (r *reader) layout(gtx C) {
 	u := r.u
 	var top []layout.FlexChild
 	if !u.full {
-		top = append(top, layout.Rigid(u.menuBar()), layout.Rigid(u.hr()))
+		top = append(top, layout.Rigid(u.menuBar()), layout.Rigid(u.hr()), layout.Rigid(r.bar), layout.Rigid(u.hr()))
 	}
-	top = append(top, layout.Rigid(r.bar), layout.Rigid(u.hr()), layout.Flexed(1, func(gtx C) D {
+	top = append(top, layout.Flexed(1, func(gtx C) D {
 		var l []layout.FlexChild
 		line := layout.Rigid(func(gtx C) D {
 			s := image.Pt(1, gtx.Constraints.Max.Y)
@@ -939,6 +944,7 @@ func (r *reader) layout(gtx C) {
 	}
 	top = append(top, layout.Rigid(u.hr()), layout.Rigid(r.foot))
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx, top...)
+	u.fullTop(gtx, u.menuBar(), r.bar)
 }
 
 func (r *reader) bar(gtx C) D {
@@ -1141,6 +1147,7 @@ func (r *reader) page(gtx C) D {
 	left := (size.X - w) / 2
 	r.col = image.Rect(left, 0, left+w, size.Y)
 	n := len(r.cur.blocks) + 2
+	was := r.seenPos
 	u.list(&r.list).Layout(gtx, n, func(gtx C, i int) D {
 		gtx.Constraints = layout.Constraints{Min: image.Pt(size.X, 0), Max: image.Pt(size.X, 1<<20)}
 		var h int
@@ -1155,6 +1162,13 @@ func (r *reader) page(gtx C) D {
 		r.heights[i] = h
 		return D{Size: image.Pt(size.X, h)}
 	})
+	p := r.list.Position
+	if p.First < was.First || p.First == was.First && p.Offset < was.Offset {
+		u.peek()
+	} else if p.First > was.First || p.Offset > was.Offset {
+		u.top.open = false
+	}
+	r.seenPos = p
 
 	// Where everything is, for the pointer.
 	r.vis = r.vis[:0]

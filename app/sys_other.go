@@ -43,7 +43,8 @@ func ask_(env string, args ...string) (string, error) {
 	return strings.TrimSpace(string(b)), err
 }
 
-func pickOpen() (string, error) { return ask_("TEZ_OPEN") }
+func pickOpen() (string, error)    { return ask_("TEZ_OPEN") }
+func pickPicture() (string, error) { return ask_("TEZ_PIC") }
 func pickSave(name, dir string) (string, error) {
 	return ask_("TEZ_SAVE", "--save", "--filename="+dir+"/"+name)
 }
