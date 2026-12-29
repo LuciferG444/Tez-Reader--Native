@@ -36,6 +36,18 @@ func webServer(t *testing.T, data, lib string) tc {
 		t.Fatal(err)
 	}
 	s.Web.Gap, s.Web.Local = time.Millisecond, true
+	t.Cleanup(func() { // Windows cannot delete the folder while a book in it is open
+		s.copies.Wait()
+		s.setSeen(nil)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, b := range s.open {
+			b.Close()
+		}
+		for _, b := range s.closing {
+			b.Close()
+		}
+	})
 	return tc{t, s}
 }
 
