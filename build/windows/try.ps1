@@ -48,13 +48,13 @@ while ((Main) -eq 0) {
 }
 "The window came up after $([int]((Get-Date) - $t).TotalMilliseconds) ms"
 Start-Sleep 5
-Shot '1-reading'
+Shot '1-novel'
 $main = Main
 # Windows lets a program take the front only after a key was pressed.
 [Win]::keybd_event(0x7E, 0, 0, [IntPtr]::Zero); [Win]::keybd_event(0x7E, 0, 2, [IntPtr]::Zero)
 "To the front: $([Win]::SetForegroundWindow($main)), window $main"
 Start-Sleep 1
-[System.Windows.Forms.SendKeys]::SendWait('n'); Start-Sleep 2; Shot '2-names'
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('n'); Start-Sleep 2; Shot '2-names'
 [System.Windows.Forms.SendKeys]::SendWait('^o'); Start-Sleep 3; Shot '3-open'
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 
@@ -74,6 +74,7 @@ function Click($x, $y) {
 }
 
 # Full screen: the handle at the top brings the options back.
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2
 [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 2
 $mid = [int]([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width / 2)
 [Win]::SetCursorPos($mid, 9) | Out-Null; Start-Sleep 1; Shot '11-full'
@@ -99,7 +100,19 @@ $b = New-Object Box; [Win]::GetClientRect($main, [ref]$b) | Out-Null
 Shot '13-library'; Click ($b.R - 70) 62 # the blue button at the top right
 [System.Windows.Forms.SendKeys]::SendWait('The Salt Road{ENTER}'); Start-Sleep 2
 foreach ($k in '"Eleven," she said.', '{ENTER}', '^{i}', 'Nobody', '^{i}', ' answered.') { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 200 }; Start-Sleep 2; Shot '6-writer'
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); [System.Windows.Forms.SendKeys]::SendWait('They recieve teh letter today.'); Start-Sleep 3; Shot '14-spelling'
+[System.Windows.Forms.SendKeys]::SendWait('{F9}'); Start-Sleep 1; Shot '15-focus'; [System.Windows.Forms.SendKeys]::SendWait('{F9}'); Start-Sleep 1
+
+# A copied picture is pasted.
+$pic = New-Object System.Drawing.Bitmap 300, 200
+$g = [System.Drawing.Graphics]::FromImage($pic); $g.Clear([System.Drawing.Color]::Orange); $g.FillRectangle([System.Drawing.Brushes]::Navy, 0, 0, 300, 60); $g.Dispose()
+[System.Windows.Forms.Clipboard]::SetImage($pic)
+[System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 3; Shot '16-pasted'
+$got = @(Get-ChildItem $env:TEZ_DATA, "$HOME\Tez Reader Library" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'pictures' -and $_.Extension -match 'png|jpg' })
+if ($got.Count -lt 1) { throw 'the copied picture was not pasted' }
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 Click 85 57; Start-Sleep 1; Shot '7-contents'
+Click ($b.R - 62) 17; Shot '17-theme'; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 $text = Get-ChildItem $env:TEZ_DATA, "$HOME\Tez Reader Library" -Recurse -Filter *.html -ErrorAction SilentlyContinue | Where-Object FullName -Match 'chapters' | Get-Content -Raw
 "Written: $text"
 if ("$text" -notmatch 'Eleven.*Nobody.*answered') { throw 'the chapter was not saved' }

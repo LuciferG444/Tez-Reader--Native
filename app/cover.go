@@ -93,6 +93,7 @@ func (u *ui) coverBox(id string) {
 				layout.Flexed(1, stack(12, u.coverChoices(*b)...)))
 		}}
 	})
+	u.dlg.picture = func(d []byte) { u.setCover(id, obj{"data": d}, "The novel has a new cover.") }
 }
 
 func (u *ui) bookPictures(id string) {
@@ -217,7 +218,7 @@ func (u *ui) coverChoices(b store.Entry) []W {
 		}
 		own = u.btn("cv/own", label, B{off: s.busy}, func() { u.setCover(id, obj{}, "The cover was changed back.") })
 	}
-	l := []W{u.h3("Your own picture"), flow(8, u.btn("cv/file", "Choose picture…", B{look: mainB, off: s.busy}, func() {
+	l := []W{u.h3("Your own picture"), u.note("Choose a file, or copy a picture and press Ctrl+V here."), flow(8, u.btn("cv/file", "Choose picture…", B{look: mainB, off: s.busy}, func() {
 		bg(u, readPicture, func(d []byte) {
 			if len(d) > 0 {
 				u.setCover(id, obj{"data": d}, "The novel has a new cover.")
@@ -367,7 +368,11 @@ func (u *ui) pollCover() {
 						return
 					}
 				}
-				u.toast("Your picture is ready, under Pictures.")
+				if r := u.r; r != nil && r.book.ID == j.Book {
+					r.gotPicture(j.Picture)
+					return
+				}
+				u.toast("Your picture is ready. Open the novel, then Pictures.")
 				return
 			}
 			if s.book != j.Book {

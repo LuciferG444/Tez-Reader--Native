@@ -87,6 +87,9 @@ func (u *ui) webOf(id string) *webView {
 	if u.r != nil && u.r.book.ID == id {
 		return u.r.names.Web
 	}
+	if u.nv != nil && u.nv.v.Book.ID == id && u.lib.web[id] == nil {
+		return u.nv.v.Web
+	}
 	return u.lib.web[id]
 }
 
@@ -156,6 +159,10 @@ func (u *ui) webSaid() {
 func (u *ui) webFresh() {
 	u.refresh()
 	r := u.r
+	if n := u.nv; n != nil && n.v.Web != nil {
+		u.changedNovel(n.v.Book.ID, nil)
+		return
+	}
 	if r == nil || r.names.Web == nil {
 		return
 	}
@@ -565,7 +572,7 @@ func (u *ui) webPaste(gtx C) {
 			r := d.Open()
 			b, err := io.ReadAll(io.LimitReader(r, 4000))
 			r.Close()
-			if t := string(bytes.TrimSpace(b)); err == nil && linkRE.MatchString(t) && u.dlg == nil && u.r == nil && u.w == nil {
+			if t := string(bytes.TrimSpace(b)); err == nil && linkRE.MatchString(t) && u.dlg == nil && u.r == nil && u.w == nil && u.nv == nil {
 				u.linkBox(t)
 			}
 		}

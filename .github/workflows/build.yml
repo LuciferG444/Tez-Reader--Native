@@ -76,6 +76,9 @@ jobs:
           - Reads aloud offline, with a voice for each character
           - Gives any novel a cover: your own picture, or one that AI makes
           - Be a Writer: write your own novels, with a contents page for each one, and save them as EPUB
+          - Tidies a novel up with Refine, and removes watermarks and translations
+          - Puts pictures of scenes and characters into the text, drawn by AI or your own
+          - Comes in blue, green or red, each from light to black
           - Scrolls, or turns pages with one page or two side by side
           - In full screen the options hide, and a small bar at the top brings them back without covering the text
 

@@ -792,6 +792,17 @@ func (n *narrator) bar() W {
 	for _, r := range rates {
 		rs = append(rs, opt{times(r), times(r)})
 	}
+	var sw W
+	if r := u.r; r != nil && r.canSwitch() {
+		t := "Read the original"
+		if r.orig {
+			t = "Read the edited text"
+			if r.src == "ai" {
+				t = "Read the translation"
+			}
+		}
+		sw = u.btn("nar/switch", t, B{look: quiet}, func() { r.switchText(!r.orig) })
+	}
 	return box(u.p.paper, u.p.paper, 0, pad(6, 10, 6, 10, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(flow(4, u.btn("nar/back", "Back", B{look: quiet, key: "W"}, func() { n.skip(-1) }), u.btn("nar/play", play, B{look: mainB, key: "L"}, n.toggle), u.btn("nar/skip", "Skip", B{look: quiet, key: "S"}, func() { n.skip(1) }))),
@@ -803,7 +814,7 @@ func (n *narrator) bar() W {
 				f, _ := strconv.ParseFloat(strings.TrimSuffix(v, "×"), 32)
 				n.rate(float32(f))
 			}))),
-			layout.Rigid(flow(4, u.btn("nar/voices", "Voices", B{look: quiet}, func() { u.r.togglePanel("voice") }), u.btn("nar/stop", "Stop", B{look: quiet}, n.stop))))
+			layout.Rigid(flow(4, sw, u.btn("nar/voices", "Voices", B{look: quiet}, func() { u.r.togglePanel("voice") }), u.btn("nar/stop", "Stop", B{look: quiet}, n.stop))))
 	}))
 }
 

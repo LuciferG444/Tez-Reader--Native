@@ -31,6 +31,7 @@ const appName = "Tez Reader - Native"
 // Reader, whose choices are taken over on the first start.
 type prefs struct {
 	Theme      string                       `json:"theme"`
+	Color      string                       `json:"color"` // green, blue or red, for every screen
 	Paper      string                       `json:"paper"`
 	Ink        string                       `json:"ink"`
 	Size       float32                      `json:"size"`
@@ -38,6 +39,7 @@ type prefs struct {
 	Width      float32                      `json:"width"`
 	Font       string                       `json:"font"`
 	Mode       string                       `json:"mode"` // scroll or pages
+	LastFirst  bool                         `json:"lastFirst"`
 	Cols       int                          `json:"cols"`
 	Marks      bool                         `json:"marks"`
 	Lang       string                       `json:"lang"`
@@ -53,10 +55,12 @@ type prefs struct {
 	AutoNext   bool                         `json:"autoNext"`
 	TOC        bool                         `json:"toc"`
 	Drawer     string                       `json:"drawer"` // the AI tool for covers
+	Shape      string                       `json:"artShape"`
 	Style      string                       `json:"artStyle"`
 	CoverTitle bool                         `json:"coverTitle"`
 	Room       string                       `json:"room"` // writer, when that was open last
 	Plain      bool                         `json:"wPlain"`
+	NoSpell    bool                         `json:"wNoSpell"`
 	WSize      float32                      `json:"wSize"`
 	WWidth     float32                      `json:"wWidth"`
 	NoList     bool                         `json:"wNoList"`
@@ -65,8 +69,11 @@ type prefs struct {
 }
 
 func (p *prefs) fix() {
-	if _, ok := themes[p.Theme]; !ok {
+	if _, ok := shades[p.Theme]; !ok {
 		p.Theme = "light"
+	}
+	if _, ok := hues[p.Color]; !ok {
+		p.Color = "green"
 	}
 	lim := func(v *float32, lo, hi, def float32) {
 		if *v < lo || *v > hi {
@@ -98,11 +105,16 @@ type dialog struct {
 	body  func() []W
 	enter func()
 	gone  func() // called when it closes
-	tag   bool
-	size  image.Point
+
+	head, foot func() W     // lines that do not scroll
+	stay       func() bool  // asked at Esc: true keeps it open
+	picture    func([]byte) // takes a picture that is pasted
+	tag        bool
+	size       image.Point
 }
 
 type ui struct {
+	spell speller
 	*kit
 	set  prefs
 	file string // where set is kept
@@ -133,6 +145,7 @@ type ui struct {
 
 	lib library
 	r   *reader // the open novel
+	nv  *novel  // the page of a novel
 	w   *writer // Be a Writer, when it is open
 	pic pictures
 	ai  aiState
@@ -164,10 +177,7 @@ func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
 }
 
 func (u *ui) theme() {
-	u.p = themes[u.set.Theme]
-	if u.w != nil {
-		u.p = desks[u.set.Theme]
-	}
+	u.p = paletteOf(u.set.Theme, u.set.Color)
 	u.th.Palette.Bg, u.th.Palette.Fg, u.th.Palette.ContrastBg, u.th.Palette.ContrastFg = u.p.paper, u.p.ink, u.p.accent, u.p.on
 	if u.r != nil {
 		u.r.reset()
@@ -281,6 +291,8 @@ func (u *ui) frame(gtx C) {
 		u.r.layout(in)
 	} else if u.w != nil {
 		u.w.layout(in)
+	} else if u.nv != nil {
+		u.novelScreen(in)
 	} else {
 		u.libraryScreen(in)
 	}
@@ -317,7 +329,18 @@ func (u *ui) drawDialog(gtx C) {
 	in := gtx
 	w := min(gtx.Dp(d.wide), full.X-gtx.Dp(32))
 	in.Constraints = layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, full.Y-gtx.Dp(48))}
-	s := box(u.p.paper, u.p.line, 10, pad(20, 10, 20, 22, func(gtx C) D { return u.scroll("dialog", 14, d.body()...)(gtx) }))(in)
+	s := box(u.p.paper, u.p.line, 10, pad(20, 10, 20, 22, func(gtx C) D {
+		var l []layout.FlexChild
+		if d.head != nil {
+			l = append(l, layout.Rigid(pad(0, 12, 14, 0, d.head())))
+		}
+		l = append(l, layout.Flexed(1, func(gtx C) D { gtx.Constraints.Min.Y = 0; return u.scroll("dialog", 14, d.body()...)(gtx) }))
+		if d.foot != nil {
+			l = append(l, layout.Rigid(pad(14, 12, 0, 0, d.foot())))
+		}
+		gtx.Constraints.Min.Y = 0
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, l...)
+	}))(in)
 	c := m.Stop()
 	t := op.Offset(image.Pt((full.X-s.Size.X)/2, max(gtx.Dp(20), (full.Y-s.Size.Y)*2/5))).Push(gtx.Ops)
 	shadow(gtx, s.Size, 10)
@@ -351,12 +374,12 @@ func (u *ui) keys(gtx C) {
 	event.Op(gtx.Ops, &u.keyTag)
 	const all = key.ModCtrl | key.ModShift | key.ModCommand
 	fs := []event.Filter{}
-	for _, n := range []key.Name{key.NameEscape, key.NameF1, key.NameF10, key.NameF11, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd, key.NameSpace, "+", "=", "-", "O", "F", "C", "H", "B", "M", "N", "A", "L", "S", "W", "V"} {
+	for _, n := range []key.Name{key.NameEscape, key.NameF1, key.NameF9, key.NameF10, key.NameF11, key.NameReturn, key.NameEnter, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd, key.NameSpace, "+", "=", "-", "O", "F", "C", "H", "B", "M", "N", "A", "L", "S", "W", "V", "I"} {
 		f := key.Filter{Name: n, Optional: all}
 		// While someone types, these keys belong to the text field.
 		if u.was {
 			switch n {
-			case key.NameEscape, key.NameF1, key.NameF10, key.NameF11:
+			case key.NameEscape, key.NameF1, key.NameF9, key.NameF10, key.NameF11:
 			case "O", "F", "+", "=", "-":
 				f = key.Filter{Name: n, Required: key.ModShortcut}
 			default:
@@ -368,6 +391,10 @@ func (u *ui) keys(gtx C) {
 		fs = append(fs, f)
 	}
 	fs = append(fs, key.FocusFilter{Target: &u.keyTag})
+	if m := u.menu; m != nil && !m.seen {
+		m.seen = true
+		u.blur = u.blur || !u.was
+	}
 	if u.blur || !u.was && gtx.Focused(nil) {
 		u.blur = false
 		gtx.Execute(key.FocusCmd{Tag: &u.keyTag})
@@ -389,6 +416,12 @@ func (u *ui) press(gtx C, k key.Event) {
 	case k.Name == key.NameF11:
 		u.fullscreen()
 		return
+	case k.Name == key.NameF9 && u.w != nil && u.w.e != nil && u.menu == nil && u.dlg == nil:
+		u.w.focusMode(!u.w.e.calm)
+		return
+	case k.Name == key.NameEscape && u.w != nil && u.w.e != nil && u.w.e.calm && u.menu == nil && u.dlg == nil:
+		u.w.focusMode(false)
+		return
 	case k.Name == key.NameF10 && u.full:
 		u.top.open = !u.top.open
 		return
@@ -396,13 +429,27 @@ func (u *ui) press(gtx C, k key.Event) {
 		u.keysBox()
 		return
 	case u.menu != nil:
-		if k.Name == key.NameEscape {
+		switch m := u.menu; k.Name {
+		case key.NameEscape:
 			u.menu = nil
+		case key.NameDownArrow:
+			m.step(1)
+		case key.NameUpArrow:
+			m.step(-1)
+		case key.NameReturn, key.NameEnter:
+			if m.sel > 0 {
+				u.menu = nil
+				m.items[m.sel-1].do()
+			}
 		}
 		return
 	case u.dlg != nil:
 		if k.Name == key.NameEscape {
-			u.shut()
+			if u.dlg.stay == nil || !u.dlg.stay() {
+				u.shut()
+			}
+		} else if ctrl && k.Name == "V" && u.dlg.picture != nil {
+			u.pastePicture(u.dlg.picture)
 		} else if (k.Name == key.NameReturn || k.Name == key.NameEnter) && u.dlg.enter != nil {
 			u.dlg.enter()
 		}
@@ -418,6 +465,8 @@ func (u *ui) press(gtx C, k key.Event) {
 		u.r.press(gtx, k, ctrl)
 	} else if u.w != nil {
 		u.w.key(k, ctrl)
+	} else if u.nv != nil {
+		u.novelKey(k, ctrl)
 	} else if k.Name == key.NameEscape && u.full {
 		u.fullscreen()
 	} else if ctrl && k.Name == "V" {
@@ -477,15 +526,18 @@ func (u *ui) fileMenu() []entry {
 		l = append(l, entry{label: "Be a Writer", do: u.openWriter})
 	}
 	if u.r != nil {
-		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Export as EPUB…", do: func() { u.export(u.r.book.ID) }}, entry{label: "Status, rating and collections…", do: func() { u.details(u.r.book.ID) }}, entry{label: "Cover…", do: func() { u.coverBox(u.r.book.ID) }})
-		l = append(append(l, u.webMenu(u.r.book.ID)...), entry{})
+		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Page of this novel", key: "H", do: u.toNovel}, entry{}, entry{label: "This novel"})
+		l = append(append(l, u.novelItems(u.r.book.ID)...), entry{})
+	} else if u.nv != nil {
+		l = append(l, entry{label: "Library", do: u.home}, entry{}, entry{label: "This novel"})
+		l = append(append(l, u.novelItems(u.nv.v.Book.ID)...), entry{})
 	}
 	return append(l, entry{label: "Library folder…", do: u.folderBox}, entry{}, entry{label: "Exit", do: u.quit})
 }
 
 func (u *ui) setMenu() []entry {
 	p := func(n string) func() { return func() { u.panelOr(n) } }
-	return []entry{{label: "Appearance…", do: p("look")}, {label: "Voices…", do: p("voice")}, {label: "AI tools…", do: u.toolsBox}, {label: "Word and name fixes…", do: p("names")}, {label: "New chapters…", do: u.webModeBox}, {label: "Library folder…", do: u.folderBox}, {}, {label: "Full screen", key: "F11", do: u.fullscreen}}
+	return []entry{{label: "Theme…", do: func() { u.open(u.themeMenu()) }}, {label: "Appearance…", do: p("look")}, {label: "Voices…", do: p("voice")}, {label: "AI tools…", do: u.toolsBox}, {label: "Word and name fixes…", do: p("names")}, {label: "New chapters…", do: u.webModeBox}, {label: "Library folder…", do: u.folderBox}, {}, {label: "Full screen", key: "F11", do: u.fullscreen}}
 }
 
 func (u *ui) helpMenu() []entry {
@@ -504,6 +556,9 @@ func (u *ui) panelOr(n string) {
 	u.loadPanel(n)
 	u.show(480, nil, func() []W {
 		t, l := u.panel(n)
+		if n == "look" {
+			l = append([]W{u.sample()}, l...)
+		}
 		return append(append([]W{u.h2(t)}, l...), flow(8, u.btn("done", "Done", B{look: mainB}, u.shut)))
 	})
 }
@@ -519,8 +574,8 @@ var shortcuts = []struct {
 	keys  [][2]string
 }{
 	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen. The options hide; move to the top for the handle that shows them"}, {"F10", "Show or hide the options in full screen"}}},
-	{"Reading", [][2]string{{"← → Space", "Turn the page"}, {"Ctrl+← Ctrl+→", "Previous or next chapter"}, {"O", "Switch between the original and your changed text"}, {"Ctrl+F", "Search"}, {"Ctrl++ Ctrl+-", "Larger or smaller text"}, {"C", "Chapters"}, {"B", "Bookmark this place"}, {"M", "Bookmarks and notes"}, {"N", "Names and words"}, {"A", "AI"}, {"Ctrl+C", "Copy the selected text"}, {"Esc", "Close a panel, or go back to the library"}}},
-	{"Be a Writer", [][2]string{{"Ctrl+B I U", "Bold, italic, underline"}, {"Ctrl+Z Ctrl+Y", "Undo, redo"}, {"Ctrl+F", "Find and replace"}, {"Ctrl+Shift+N", "Footnote"}, {"Ctrl+Shift+X", "Strikethrough"}, {"Shift+Enter", "New line in the same paragraph"}}},
+	{"Reading", [][2]string{{"← → Space", "Turn the page"}, {"Ctrl+← Ctrl+→", "Previous or next chapter"}, {"O", "Switch between the original and your changed text"}, {"Ctrl+F", "Search"}, {"Ctrl++ Ctrl+-", "Larger or smaller text"}, {"H", "The page of this novel"}, {"C", "Chapters"}, {"B", "Bookmark this place"}, {"M", "Bookmarks and notes"}, {"N", "Names and words"}, {"A", "AI"}, {"I", "Pictures"}, {"Ctrl+C", "Copy the selected text"}, {"Esc", "Close a panel, or go back to the library"}}},
+	{"Be a Writer", [][2]string{{"F9", "Focus: only the page you write on"}, {"Ctrl+B I U", "Bold, italic, underline"}, {"Ctrl+Z Ctrl+Y", "Undo, redo"}, {"Ctrl+F", "Find and replace"}, {"Ctrl+Shift+N", "Footnote"}, {"Ctrl+Shift+X", "Strikethrough"}, {"Shift+Enter", "New line in the same paragraph"}, {"Ctrl+V", "Paste text or a picture"}}},
 	{"Narrator", [][2]string{{"L", "Listen or pause"}, {"S", "Skip one paragraph"}, {"W", "Back one paragraph"}}},
 }
 
@@ -544,10 +599,13 @@ func (u *ui) guideBox() {
 		{"Open a novel", "Choose File, then Open book, or drop a file on the window. EPUB, PDF and ZIP files work. The library keeps its own copy."},
 		{"Get a novel from a link", "Choose File, then Novel from a link, and paste the address of the page that lists the chapters. New chapters are added when they come out. You can change that under Settings, New chapters."},
 		{"Fix a wrong name", "Select the word in the text and choose Fix word. You can change it in this novel or in all of them."},
+		{"Tidy up a novel", "On the page of a novel, choose Refine for its title, author, summary, cover and text. Remove watermarks takes out the lines that websites add. Remove translation brings the original back."},
 		{"Translate", "Open AI, choose your tool and language, then this chapter or the whole novel. To see the text from before, use the Original button at the top."},
 		{"Listen", "Press Listen. The narrator reads the text on the page, original or translated, with a voice for its language."},
 		{"Notes and bookmarks", "Select words and choose Note, or use the bookmark sign at the top."},
-		{"Write your own novel", "Choose Be a Writer in the library or in the File menu. Your words are saved as you type. The table of contents page is where you add, rename and reorder chapters."},
+		{"Pictures", "Press I while reading to have your AI tool draw a scene or a character, or to paste a picture of your own. A picture you keep stands in the text. Cover, in the menu of a novel, works the same way."},
+		{"Pages, colors and full screen", "Aa has the text size and turns scrolling into pages. The round color sign at the top right changes the color and the light or dark theme of the whole app. Full screen is beside it."},
+		{"Write your own novel", "Choose Be a Writer in the library or in the File menu. Your words are saved as you type. The table of contents page is where you add, rename and reorder chapters. Focus hides everything but the page."},
 		{"Take a novel elsewhere", "Choose File, then Export. You get a new EPUB with your changes and translations."},
 	}
 	u.show(560, u.shut, func() []W {

@@ -106,6 +106,11 @@ func run(u *ui, first string) error {
 	u.refresh()
 	u.pollJob()
 	u.lookWeb()
+	bge(u, func() (struct{ Lost string }, error) { return get[struct{ Lost string }](u.h, "/api/folder") }, func(v struct{ Lost string }, _ error) {
+		if v.Lost != "" && u.dlg == nil {
+			u.folderBox()
+		}
+	})
 	if open(first); first == "" && u.set.Room == "writer" {
 		u.openWriter()
 	}

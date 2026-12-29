@@ -16,9 +16,11 @@ import (
 	"image/color"
 
 	"gioui.org/io/clipboard"
+	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 
 	"tezreader/ai"
 	"tezreader/rules"
@@ -93,6 +95,20 @@ func (u *ui) loadPanel(n string) {
 		u.loadTools(false)
 	case "voice":
 		u.nar.load()
+	case "art":
+		u.loadTools(false)
+		if r := u.r; r != nil {
+			u.put("pa/who", r.pics.who)
+			u.put("pa/look", r.pics.album.Looks[r.pics.who])
+			bge(u, func() ([]struct{ Name string }, error) {
+				return get[[]struct{ Name string }](u.h, "/api/cast?b="+r.book.ID)
+			}, func(l []struct{ Name string }, _ error) {
+				r.pics.names = nil
+				for _, x := range l {
+					r.pics.names = append(r.pics.names, x.Name)
+				}
+			})
+		}
 	case "search":
 		u.put("search", u.pd.q)
 	case "notes":
@@ -116,6 +132,8 @@ func (u *ui) panel(n string) (string, []W) {
 		return "Bookmarks and notes", u.notesPanel()
 	case "ai":
 		return "AI", u.aiPanel()
+	case "art":
+		return "Pictures", u.artPanel()
 	case "voice":
 		return "Voices", u.nar.panel()
 	}
@@ -143,7 +161,7 @@ func fontOf(n string) string {
 	return n + ", Literata, Nirmala UI, Noto Serif, serif"
 }
 
-func (u *ui) swatches(name string, l []opt, val string, on func(string)) W {
+func (u *ui) swatches(name string, l []opt, val string, now color.NRGBA, on func(string)) W {
 	var ws []W
 	for _, o := range l {
 		c, _ := hex(o.v)
@@ -159,10 +177,10 @@ func (u *ui) swatches(name string, l []opt, val string, on func(string)) W {
 				if o.v == val {
 					line = u.p.accent
 				}
-				s := image.Pt(gtx.Dp(28), gtx.Dp(28))
+				s := image.Pt(gtx.Dp(26), gtx.Dp(26))
 				d := box(c, line, 14, func(C) D { return D{Size: s} })(gtx)
 				if o.v == val {
-					layout.Inset{Top: 9, Left: 9}.Layout(gtx, func(gtx C) D {
+					layout.Inset{Top: 8, Left: 8}.Layout(gtx, func(gtx C) D {
 						round(gtx.Ops, contrastOf(c), image.Pt(gtx.Dp(10), gtx.Dp(10)), gtx.Dp(5))
 						return D{}
 					})
@@ -171,10 +189,11 @@ func (u *ui) swatches(name string, l []opt, val string, on func(string)) W {
 			})
 		})
 	}
+	ws = append(ws, u.btn(name+"/any", "Any…", B{small: true}, func() { u.colorBox(val, now, on) }))
 	if val != "" {
 		ws = append(ws, u.btn(name+"/theme", "Use theme", B{look: linkB}, func() { on("") }))
 	}
-	return flow(7, ws...)
+	return flow(5, ws...)
 }
 
 func light(c color.NRGBA) float64 {
@@ -198,9 +217,10 @@ func contrastOf(c color.NRGBA) color.NRGBA {
 func (u *ui) lookPanel() []W {
 	s := &u.set
 	l := []W{
-		u.labeled("Theme", u.seg("theme", []opt{{"light", "Light"}, {"sepia", "Sepia"}, {"gray", "Gray"}, {"dark", "Dark"}, {"black", "Black"}}, s.Theme, func(v string) { s.Theme, s.Paper, s.Ink = v, "", ""; u.look() })),
-		u.labeled("Background color", u.swatches("paper", papers, s.Paper, func(v string) { s.Paper = v; u.look() })),
-		u.labeled("Text color", u.swatches("ink", inks, s.Ink, func(v string) { s.Ink = v; u.look() })),
+		u.labeled("App color", u.colorBtns()),
+		u.labeled("Light or dark", u.seg("theme", shadeNames, s.Theme, u.setShade)),
+		u.labeled("Background color", u.swatches("paper", papers, s.Paper, u.p.paper, func(v string) { s.Paper = v; u.look() })),
+		u.labeled("Text color", u.swatches("ink", inks, s.Ink, u.p.ink, func(v string) { s.Ink = v; u.look() })),
 	}
 	paper, ink := (&reader{u: u}).colors()
 	a, b := light(paper), light(ink)
@@ -284,7 +304,28 @@ func (u *ui) hitText(x textHit) W {
 	}
 }
 
-// card is a line of a list that can be clicked.
+// second makes a right click on anything do something.
+func (u *ui) second(name string, do func(), w W) W {
+	return func(gtx C) D {
+		tag := at(u.seconds, name)
+		for {
+			e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press})
+			if !ok {
+				break
+			}
+			if e, ok := e.(pointer.Event); ok && e.Buttons == pointer.ButtonSecondary {
+				gtx.Execute(op.InvalidateCmd{})
+				u.later(do)
+			}
+		}
+		d := w(gtx)
+		defer clip.Rect{Max: d.Size}.Push(gtx.Ops).Pop()
+		defer pointer.PassOp{}.Push(gtx.Ops).Pop()
+		event.Op(gtx.Ops, tag)
+		return d
+	}
+}
+
 // tap makes a click on anything do something. The caller shows that the
 // mouse is on it.
 func (u *ui) tap(name string, do func(), w W) W {
@@ -299,6 +340,7 @@ func (u *ui) tap(name string, do func(), w W) W {
 	}
 }
 
+// card is a line of a list that can be clicked.
 func (u *ui) card(name string, do func(), ws ...W) W {
 	return func(gtx C) D {
 		c := at(u.clicks, name)
@@ -323,6 +365,9 @@ func (u *ui) card(name string, do func(), ws ...W) W {
 func (u *ui) bookID() string {
 	if u.r != nil {
 		return u.r.book.ID
+	}
+	if u.nv != nil {
+		return u.nv.v.Book.ID
 	}
 	return ""
 }
@@ -366,12 +411,14 @@ func (u *ui) rulesChanged() {
 		u.r.changed()
 		u.r.reload()
 		u.r.refreshToc()
+	} else if u.nv != nil {
+		u.changedNovel(u.nv.v.Book.ID, nil)
 	}
 	u.loadNames()
 }
 
 func (u *ui) namesPanel() []W {
-	l := []W{flow(8, u.btn("fixnew", "Fix a word or name", B{look: mainB}, func() { u.fixWord(newRule("")) }))}
+	l := []W{flow(8, u.btn("fixnew", "Fix a word or name", B{look: mainB}, func() { u.fixWord(newRule("")) }), u.btn("cutnew", "Remove watermarks", B{}, func() { u.cutBox(newCut("", true), u.bookID()) }))}
 	if len(u.pd.rules) == 0 {
 		l = append(l, u.note("No fixes yet. You can also select a word while reading and choose Fix word."))
 	}
@@ -388,10 +435,13 @@ func (u *ui) namesPanel() []W {
 		if x.Off {
 			on, c = "Turn on", u.p.dim
 		}
-		var edit W
-		if !x.Cut {
-			edit = u.btn("r/e/"+x.ID, "Edit", B{look: linkB}, func() { u.fixWord(x) })
-		}
+		edit := u.btn("r/e/"+x.ID, "Edit", B{look: linkB}, func() {
+			if x.Cut {
+				u.cutBox(x, u.bookID())
+			} else {
+				u.fixWord(x)
+			}
+		})
 		l = append(l, stack(4, ends(u.text(t, T{bold: true, color: c}), u.note(where)), flow(14, edit,
 			u.btn("r/o/"+x.ID, on, B{look: linkB}, func() {
 				x.Off = !x.Off
@@ -453,7 +503,7 @@ func newRule(find string) rules.Rule {
 }
 
 func (u *ui) fixWord(x rules.Rule) {
-	if u.r == nil {
+	if u.bookID() == "" {
 		x.Global = true
 	}
 	u.put("fixfrom", x.Find)
@@ -520,7 +570,7 @@ func (u *ui) fixWord(x rules.Rule) {
 			scope = "all"
 		}
 		l := []W{u.h2(title), u.labeled("Change", u.field("fixfrom", F{change: func(string) { look() }, enter: save})), u.labeled("To", u.field("fixto", F{hint: "Leave empty to remove the word", change: func(string) { look() }, enter: save}))}
-		if u.r != nil {
+		if id != "" {
 			l = append(l, u.labeled("Where", u.seg("fixwhere", []opt{{"this", "This novel only"}, {"all", "All novels"}}, scope, func(v string) { x.Global = v == "all" })))
 		}
 		l = append(l, u.check("fixcase", "Match capital letters exactly", x.Case, func(v bool) { x.Case = v; look() }), u.check("fixwhole", "Whole words only", x.Whole, func(v bool) { x.Whole = v; look() }))
@@ -794,7 +844,7 @@ func (u *ui) aiPanel() []W {
 			})
 		})))
 	}
-	return l
+	return append(l, u.hr(), u.btn("ai/drop", "Remove translation…", B{look: linkB}, func() { u.dropBox(r.book.ID) }))
 }
 
 // manual is for chat apps: copy the text out, paste the reply back.
@@ -883,6 +933,30 @@ func (u *ui) manual() []W {
 }
 
 // toolsBox sets up the AI tools.
+// models lets the person pick one of the models of a tool. Letters already
+// typed in the field narrow a long list.
+func (u *ui) models(tool string) {
+	bg(u, func() ([]string, error) { return get[[]string](u.h, "/api/ai/models?p="+url.QueryEscape(tool)) }, func(all []string) {
+		q := strings.ToLower(strings.TrimSpace(u.value("model/" + tool)))
+		l := slices.DeleteFunc(slices.Clone(all), func(s string) bool { return !strings.Contains(strings.ToLower(s), q) })
+		if len(l) == 0 || len(l) == 1 && strings.EqualFold(l[0], q) {
+			l = all
+		}
+		if len(l) == 0 {
+			u.toast("This tool named no models.")
+			return
+		}
+		var m []entry
+		for _, s := range l[:min(len(l), 40)] {
+			m = append(m, entry{label: s, do: func() { u.put("model/"+tool, s) }})
+		}
+		if n := len(l) - len(m); n > 0 {
+			m = append(m, entry{label: fmt.Sprintf("%d more. Type a part of the name first", n)})
+		}
+		u.open(m)
+	})
+}
+
 func (u *ui) toolsBox() {
 	u.loadTools(true)
 	if u.ai.test == nil {
@@ -941,7 +1015,11 @@ func (u *ui) toolsBox() {
 				} else if t.Kind == "cli" {
 					hint = "Model (optional, uses the tool's default)"
 				}
-				w = append(w, u.field("model/"+t.ID, F{hint: hint}))
+				var list W
+				if t.Kind != "cli" {
+					list = u.btn("models/"+t.ID, "List", B{off: t.Kind == "api" && !s.set.HasKey[t.ID] || t.Kind == "local" && !t.Found}, func() { u.models(t.ID) })
+				}
+				w = append(w, ends(u.field("model/"+t.ID, F{hint: hint}), list))
 				test := func() {
 					s.test[t.ID] = "Testing…"
 					m := u.value("model/" + t.ID)

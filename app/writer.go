@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -73,6 +74,7 @@ func (u *ui) openWriter() {
 		u.r.flush()
 		u.r = nil
 	}
+	u.nv = nil
 	if u.w == nil {
 		u.w = &writer{u: u, rows: map[string]*grabRow{}}
 	}
@@ -326,6 +328,21 @@ func (w *writer) chapter(id string) {
 func (w *writer) page(html string) {
 	e := newEdit(w.u, html)
 	w.e, w.rev = e, 0
+	u := w.u
+	e.image = func() {
+		bg(u, clipPicture, func(d []byte) {
+			if len(d) == 0 || w.e != e {
+				return
+			}
+			p, err := post[art.Picture](u.h, "/api/art/add", obj{"b": w.n.ID, "scene": "x", "tool": "manual", "data": base64.StdEncoding.EncodeToString(d)})
+			if err != nil {
+				u.fail(err)
+				return
+			}
+			w.art()
+			w.pictureBox(p.ID)
+		})
+	}
 	e.picture = func(id string) (string, image.Point, string) {
 		for _, p := range w.album.Pictures {
 			if p.ID == id {
@@ -348,7 +365,7 @@ func (w *writer) page(html string) {
 		}
 		return false
 	}
-	e.menu = w.editMenu
+	e.menu = w.openMenu
 	e.focus()
 }
 
@@ -479,8 +496,12 @@ func (w *writer) moveTo(id string) {
 
 func (w *writer) layout(gtx C) {
 	u := w.u
-	l := []layout.FlexChild{layout.Rigid(u.topBars(u.menuBar()))}
-	if u.full {
+	calm := w.e != nil && w.e.calm
+	l := []layout.FlexChild{}
+	if !calm {
+		l = append(l, layout.Rigid(u.topBars(u.menuBar())))
+	}
+	if u.full && !calm {
 		l = append(l, layout.Rigid(func(gtx C) D {
 			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(topWrite))
 			return D{Size: size}
@@ -493,11 +514,13 @@ func (w *writer) layout(gtx C) {
 		body = w.contentsView
 	}
 	l = append(l, layout.Flexed(1, body))
-	if b := u.jobBar(); b != nil {
+	if b := u.jobBar(); b != nil && !calm {
 		l = append(l, layout.Rigid(u.hr()), layout.Rigid(b))
 	}
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx, l...)
-	u.fullTop(gtx, topWrite)
+	if !calm {
+		u.fullTop(gtx, topWrite)
+	}
 	// A change on the desk is saved without asking.
 	if w.e != nil && w.rev != w.e.d.rev {
 		w.rev = w.e.d.rev
@@ -987,8 +1010,36 @@ func (w *writer) toggle(p string) {
 	w.openPanel(p)
 }
 
+// focusMode leaves only the page.
+func (w *writer) focusMode(on bool) {
+	if w.e == nil {
+		return
+	}
+	if w.e.calm = on; on {
+		w.closeFind()
+		w.panel = ""
+		w.e.did()
+	}
+	w.focus()
+}
+
+func (w *writer) calmDesk(gtx C) D {
+	u := w.u
+	d := w.paper(gtx)
+	gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+	var bad W
+	if w.bad {
+		bad = u.bad("Not saved")
+	}
+	layout.NE.Layout(gtx, pad(10, 22, 0, 0, flow(10, bad, u.btn("w/leave", "Leave focus", B{look: quiet, small: true, key: "F9"}, func() { w.focusMode(false) }))))
+	return d
+}
+
 func (w *writer) desk(gtx C) D {
 	u := w.u
+	if w.e != nil && w.e.calm {
+		return w.calmDesk(gtx)
+	}
 	line := layout.Rigid(func(gtx C) D {
 		s := image.Pt(1, gtx.Constraints.Max.Y)
 		fill(gtx.Ops, u.p.line, s)
@@ -1027,7 +1078,7 @@ func (w *writer) desk(gtx C) D {
 func (w *writer) bar(gtx C) D {
 	u := w.u
 	var tabs []W
-	if gtx.Constraints.Max.X < gtx.Dp(940) {
+	if gtx.Constraints.Max.X < gtx.Dp(1090) {
 		tabs = append(tabs, u.btn("wb/more", "More", B{look: quiet, icon: u.dots()}, func() {
 			var l []entry
 			for _, t := range writerTabs {
@@ -1050,7 +1101,7 @@ func (w *writer) bar(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return u.text(w.n.Title, T{size: 15, serif: true, color: u.p.dim, lines: 1, align: 2})(gtx)
 			})),
-			layout.Rigid(flow(4, tabs...)))
+			layout.Rigid(flow(4, append(tabs, u.btn("wb/focus", "Focus", B{look: quiet}, func() { w.focusMode(true) }), u.btn("wb/export", "Export", B{look: quiet}, w.export))...)))
 	})(gtx)
 	c := rec.Stop()
 	fill(gtx.Ops, u.p.paper, d.Size)
@@ -1159,7 +1210,13 @@ func (w *writer) paper(gtx C) D {
 	}
 	width = max(gtx.Dp(120), width)
 	set := typeset{Face: fontOf(u.set.Font), Size: float32(gtx.Sp(unit.Sp(u.set.WSize))), Lead: u.set.Lead, Width: width, Ink: u.p.ink, Link: u.p.accent, Cut: u.p.err, Edit: true}
+	if e.calm {
+		side = 0
+	}
 	w.mark()
+	if e.names = nil; !u.set.NoSpell {
+		e.names = w.names()
+	}
 	return e.layout(gtx, set, side, w.titleField, w.footnotes)
 }
 
@@ -1375,13 +1432,14 @@ func (w *writer) lookBox() {
 	u := w.u
 	u.show(440, u.shut, func() []W {
 		var fs []opt
-		for _, k := range []string{"light", "sepia", "gray", "dark", "black"} {
-			fs = append(fs, opt{k, strings.ToUpper(k[:1]) + k[1:]})
+		for _, k := range shadeNames {
+			fs = append(fs, opt(k))
 		}
-		return []W{u.h2("Page look"), u.labeled("Theme", u.seg("wl/theme", fs, u.set.Theme, func(v string) { u.set.Theme = v; u.theme(); u.save() })),
+		return []W{u.h2("Page look"), u.labeled("Theme", u.seg("wl/theme", fs, u.set.Theme, u.setShade)), u.labeled("Color", u.colorBtns()),
 			u.labeled(fmt.Sprintf("Text size: %.0f", u.set.WSize), u.slide("wl/size", u.set.WSize, 14, 30, 1, func(v float32) { u.set.WSize = v; u.save() })),
 			u.labeled("Page width", u.slide("wl/width", u.set.WWidth, 26, 60, 1, func(v float32) { u.set.WWidth = v; u.save() })),
 			u.check("wl/quotes", "Turn \"straight\" quotes into curly ones, and -- into a dash", !u.set.Plain, func(v bool) { u.set.Plain = !v; u.save() }),
+			u.check("wl/spell", "Underline words that may be misspelled", !u.set.NoSpell, func(v bool) { u.set.NoSpell = !v; u.save() }),
 			flow(8, u.btn("wl/ok", "Done", B{look: mainB}, func() { u.shut(); w.focus() }))}
 	})
 }
@@ -1454,6 +1512,7 @@ func (w *writer) openFind() {
 	if w.e == nil {
 		return
 	}
+	w.e.calm = false
 	if s := plainOf(w.e.d.copied()); w.e.d.has() && len(s) < 60 && !strings.Contains(s, "\n") {
 		w.u.put("w/find", s)
 	}

@@ -17,6 +17,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
@@ -60,8 +61,11 @@ type wedit struct {
 	d       *doc
 	picture func(id string) (src string, size image.Point, caption string)
 	press   func(at pos) bool // a click on a picture or footnote
-	menu    func() []entry
-	marks   map[int]bool // paragraphs with a suggestion
+	menu    func()
+	names   map[string]bool // that are spelled right; nil turns spelling off
+	calm    bool            // focus mode: only this paragraph in full ink
+	image   func()          // pastes a picture, if one was copied
+	marks   map[int]bool    // paragraphs with a suggestion
 	finds   []found
 	findAt  int
 
@@ -279,6 +283,9 @@ func (e *wedit) key(k key.Event) {
 		e.redo()
 	case "V":
 		e.paste = true
+		if e.image != nil {
+			e.image()
+		}
 		e.u.wake()
 		return
 	case "C":
@@ -540,9 +547,7 @@ func (e *wedit) pointer(gtx C) {
 					e.d.set(at, at)
 				}
 				if e.menu != nil {
-					e.u.mouse = e.u.mouse.Add(image.Point{})
-					items := e.menu()
-					e.u.post(func() { e.u.open(items) })
+					e.u.post(e.menu)
 				}
 				continue
 			}
@@ -652,6 +657,9 @@ func (e *wedit) layout(gtx C, set typeset, side int, head, tail func(gtx C, left
 	e.u.list(&e.list).Layout(gtx, n, func(gtx C, i int) D {
 		gtx.Constraints = layout.Constraints{Min: image.Pt(size.X, 0), Max: image.Pt(size.X, 1<<20)}
 		var h int
+		if e.calm && i != d.b.p+1 && !d.has() {
+			defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
+		}
 		switch i {
 		case 0:
 			h = head(gtx, left, set.Width)
@@ -731,6 +739,9 @@ func (e *wedit) follow(gtx C) {
 		return
 	}
 	top, end := gtx.Dp(28), e.view.Y-gtx.Dp(44)
+	if e.calm { // the line stays near the middle
+		top, end = e.view.Y*38/100, e.view.Y*60/100
+	}
 	if r.Dy() > end-top {
 		r.Max.Y = r.Min.Y + end - top
 	}
@@ -864,7 +875,7 @@ func (e *wedit) para(gtx C, i, left int) int {
 		p.call.Add(gtx.Ops)
 		o.Pop()
 	}
-	paint := func(a, b int, c color.NRGBA) {
+	mark := func(a, b int, c color.NRGBA) {
 		for _, q := range s.p.rects(s.out(a), s.out(b)) {
 			t := op.Offset(q.Min).Push(gtx.Ops)
 			fill(gtx.Ops, c, q.Size())
@@ -877,7 +888,7 @@ func (e *wedit) para(gtx C, i, left int) int {
 			if k == e.findAt {
 				c = alpha(u.p.star, 170)
 			}
-			paint(f.a, f.b, c)
+			mark(f.a, f.b, c)
 		}
 	}
 	if picked {
@@ -888,7 +899,7 @@ func (e *wedit) para(gtx C, i, left int) int {
 		if i == b.p {
 			y = b.i
 		}
-		paint(x, y, hue)
+		mark(x, y, hue)
 		if x == len(w.t) && i < b.p { // an empty line, or only the line end
 			px, l := s.p.caret(s.out(x), true, e.align(w))
 			t := op.Offset(image.Pt(px, s.p.lines[l].top)).Push(gtx.Ops)
@@ -897,6 +908,11 @@ func (e *wedit) para(gtx C, i, left int) int {
 		}
 	}
 	s.p.call.Add(gtx.Ops)
+	for _, x := range e.misspelled(i) {
+		for _, q := range s.p.rects(s.out(x.a), s.out(x.b)) {
+			wave(gtx, q, e)
+		}
+	}
 	if e.comp.Start >= 0 { // letters that an input method is still putting together
 		if x, y := e.d.at(e.comp.Start), e.d.at(e.comp.End); x.p == i && y.p == i {
 			for _, q := range s.p.rects(s.out(x.i), s.out(y.i)) {

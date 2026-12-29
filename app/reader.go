@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -22,6 +23,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"tezreader/art"
 	"tezreader/store"
 )
 
@@ -60,18 +62,20 @@ type dest struct {
 	end   bool
 	flash bool
 	nar   bool // the narrator moved the page itself
+	into  int  // how far into the block: characters in pages, pixels in scrolling
 }
 
 type reader struct {
-	u      *ui
-	book   store.Entry
-	toc    []tocEntry
-	names  opened
-	edited map[int]bool
-	marks  []store.Mark
-	orig   bool
-	seen   bool // an edit was shown, so there is something to compare
-	src    string
+	u        *ui
+	trackTag bool
+	book     store.Entry
+	toc      []tocEntry
+	names    opened
+	edited   map[int]bool
+	marks    []store.Mark
+	orig     bool
+	seen     bool // an edit was shown, so there is something to compare
+	src      string
 
 	ch    int
 	cur   *chapter
@@ -111,17 +115,21 @@ type reader struct {
 	pendTimer *time.Timer
 	at        int // the paragraph at the top
 	pg        pager
-	lim       int // the most height for a picture
+	pics      gallery
+	paste     func([]byte) // takes a pasted picture while Pictures is open
+	lim       int          // the most height for a picture
 	frac      float64
 }
 
-func (u *ui) read(v *opened) {
+// readAt opens the text, at the place of the last time or at another one.
+func (u *ui) readAt(v *opened, orig bool, ch int, to *dest) {
 	if u.r != nil {
 		u.nar.stop()
 		u.r.flush()
 	}
 	u.leaveWriter()
-	r := &reader{u: u, book: *v.Book, names: *v, toc: v.TOC, marks: v.Marks, cache: map[chKey]*chapter{}, edited: map[int]bool{}, tocOpen: u.set.TOC, tocSeek: true, flash: -1}
+	u.nv = nil
+	r := &reader{u: u, orig: orig, book: *v.Book, names: *v, toc: v.TOC, marks: v.Marks, cache: map[chKey]*chapter{}, edited: map[int]bool{}, tocOpen: u.set.TOC, tocSeek: true, flash: -1}
 	for _, c := range v.Edited {
 		r.edited[c] = true
 	}
@@ -131,7 +139,12 @@ func (u *ui) read(v *opened) {
 	u.pd = panelData{}
 	u.title(r.book.Title)
 	u.refresh()
-	r.load(min(r.book.Progress.Ch, r.book.Chapters-1), dest{block: r.book.Progress.Block})
+	r.loadArt()
+	r.pickToc()
+	if to == nil {
+		ch, to = min(r.book.Progress.Ch, r.book.Chapters-1), &dest{block: r.book.Progress.Block}
+	}
+	r.load(ch, *to)
 	if len(r.edited) > 0 {
 		r.refreshToc()
 	}
@@ -233,7 +246,7 @@ func (r *reader) load(ch int, to dest) {
 }
 
 func (r *reader) show(k chKey, c *chapter, to dest) {
-	r.ch, r.cur, r.err = k.ch, c, ""
+	r.ch, r.cur, r.err = k.ch, r.withArt(k, c), ""
 	r.clear()
 	r.hasSel, r.tools, r.pop, r.dragging = false, false, nil, false
 	if c.src != "" {
@@ -281,11 +294,14 @@ func (r *reader) place(to dest) {
 				break
 			}
 		}
-	} else if to.block > 0 || to.flash {
+	} else if to.block > 0 || to.flash || to.into > 0 {
 		i = r.find(to.block)
 	}
-	if i > 0 || i == 0 && to.flash {
-		r.go_(i)
+	if i > 0 || i == 0 && (to.flash || to.into > 0) {
+		if r.go_(i); to.into > 0 {
+			r.list.Position.Offset = to.into
+			r.go2(spot{i, to.into})
+		}
 	}
 	if to.flash && i >= 0 {
 		r.flash, r.flashAt = i, time.Now()
@@ -315,7 +331,19 @@ func (r *reader) find(n int) int {
 	return -1
 }
 
-func (r *reader) reload() { r.load(r.ch, dest{block: r.at}) }
+func (r *reader) reload() {
+	to := dest{block: r.at}
+	if r.cur != nil {
+		i, into := r.list.Position.First-1, r.list.Position.Offset
+		if r.paged() {
+			i, into = r.pg.at.i, r.pg.at.at
+		}
+		if i >= 0 && i < len(r.cur.blocks) && r.cur.blocks[i].N >= 0 {
+			to = dest{block: r.cur.blocks[i].N, into: into}
+		}
+	}
+	r.load(r.ch, to)
+}
 
 // changed forgets chapters whose text is no longer the same.
 func (r *reader) changed(chs ...int) {
@@ -795,6 +823,12 @@ func (r *reader) noteAt(s spot) *high {
 }
 
 func (r *reader) click(q image.Point) {
+	for _, v := range r.vis {
+		if v.para == nil && r.cur.blocks[v.i].Art != "" && q.In(v.c) {
+			r.pictureBox(r.cur.blocks[v.i].Art)
+			return
+		}
+	}
 	s, v, on := r.hit(q)
 	if !on {
 		return
@@ -838,6 +872,10 @@ func (r *reader) press(gtx C, k key.Event, ctrl bool) {
 			r.chapterBy(-1)
 		case "C":
 			r.copyNow = true
+		case "V":
+			if r.panel == "art" && r.paste != nil {
+				u.pastePicture(r.paste)
+			}
 		}
 		return
 	}
@@ -883,6 +921,8 @@ func (r *reader) press(gtx C, k key.Event, ctrl bool) {
 		if r.cur != nil {
 			r.place(dest{end: true})
 		}
+	case "H":
+		u.toNovel()
 	case "O":
 		r.switchText(!r.orig)
 	case "C":
@@ -895,6 +935,8 @@ func (r *reader) press(gtx C, k key.Event, ctrl bool) {
 		r.togglePanel("names")
 	case "A":
 		r.togglePanel("ai")
+	case "I":
+		r.togglePanel("art")
 	case "L":
 		u.nar.toggle()
 	case "S":
@@ -925,7 +967,9 @@ func (r *reader) switchText(orig bool) {
 	r.u.nar.revoice()
 }
 
-func (r *reader) canSwitch() bool { return len(r.edited) > 0 || r.names.Fixes > 0 || r.orig }
+func (r *reader) canSwitch() bool {
+	return len(r.edited) > 0 || r.names.Fixes > 0 || r.orig || slices.ContainsFunc(r.pics.album.Pictures, func(p art.Picture) bool { return p.Kept && p.Placed })
+}
 
 func (r *reader) togglePanel(n string) {
 	r.u.top.open = false
@@ -1004,7 +1048,7 @@ func (r *reader) bar(gtx C) D {
 	b := func(name, label string) W {
 		return u.btn("top/"+name, label, B{look: quiet, on: r.panel == name}, func() { r.togglePanel(name) })
 	}
-	small := gtx.Constraints.Max.X < gtx.Dp(980)
+	small := gtx.Constraints.Max.X < gtx.Dp(1060)
 	title := r.book.Title
 	if i := r.tocAt(r.ch, r.at); i >= 0 {
 		title += "  ·  " + r.toc[i].Title
@@ -1021,13 +1065,13 @@ func (r *reader) bar(gtx C) D {
 	if small {
 		l = append(l, u.btn("top/more", "More", B{look: quiet, icon: u.dots()}, func() {
 			var e []entry
-			for _, o := range []opt{{"search", "Search"}, {"names", "Names and words"}, {"notes", "Bookmarks and notes"}, {"ai", "AI"}, {"look", "Appearance"}, {"voice", "Voices"}} {
+			for _, o := range []opt{{"search", "Search"}, {"names", "Names and words"}, {"notes", "Bookmarks and notes"}, {"ai", "AI"}, {"art", "Pictures"}, {"look", "Appearance"}, {"voice", "Voices"}} {
 				e = append(e, entry{label: o.t, on: r.panel == o.v, do: func() { r.togglePanel(o.v) }})
 			}
 			u.open(e)
 		}))
 	} else {
-		l = append(l, b("search", "Search"), b("names", "Names"), b("notes", "Notes"), b("ai", "AI"), b("look", "Aa"))
+		l = append(l, b("search", "Search"), b("names", "Names"), b("notes", "Notes"), b("ai", "AI"), b("art", "Pictures"), b("look", "Aa"))
 	}
 	d := pad(5, 8, 5, 8, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -1035,11 +1079,39 @@ func (r *reader) bar(gtx C) D {
 			layout.Rigid(u.btn("top/toc", "Chapters", B{look: quiet, on: r.tocOpen}, r.toggleToc)),
 			layout.Flexed(1, pad(0, 12, 0, 12, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return u.text(title, T{color: u.p.dim, lines: 1, align: 2})(gtx)
+				c := u.p.dim
+				if at(u.clicks, "top/novel").Hovered() {
+					c = u.p.accent
+				}
+				return u.tap("top/novel", u.toNovel, pad(6, 0, 6, 0, u.text(title, T{color: c, lines: 1, align: 2})))(gtx)
 			})),
 			layout.Rigid(flow(2, l...)))
 	})(gtx)
 	return d
+}
+
+// track shows how far the novel is read. A click goes to that part.
+func (r *reader) track(gtx C) D {
+	u := r.u
+	w := gtx.Constraints.Max.X
+	for {
+		e, ok := gtx.Event(pointer.Filter{Target: &r.trackTag, Kinds: pointer.Press})
+		if !ok {
+			break
+		}
+		if e, ok := e.(pointer.Event); ok && e.Buttons == pointer.ButtonPrimary && w > 0 {
+			ch := max(0, min(r.book.Chapters-1, int(e.Position.X/float32(w)*float32(r.book.Chapters))))
+			gtx.Execute(op.InvalidateCmd{})
+			u.later(func() { r.load(ch, dest{}) })
+		}
+	}
+	s := image.Pt(w, gtx.Dp(24))
+	defer clip.Rect{Max: s}.Push(gtx.Ops).Pop()
+	event.Op(gtx.Ops, &r.trackTag)
+	pointer.CursorPointer.Add(gtx.Ops)
+	defer op.Offset(image.Pt(0, gtx.Dp(10))).Push(gtx.Ops).Pop()
+	u.progress(float32(r.frac), 4)(gtx)
+	return D{Size: s}
 }
 
 func (r *reader) foot(gtx C) D {
@@ -1049,7 +1121,7 @@ func (r *reader) foot(gtx C) D {
 	return pad(3, 8, 3, 8, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(u.btn("foot/prev", "‹ Previous", B{look: quiet, off: r.ch == 0 && i < 1}, func() { r.chapterBy(-1) })),
-			layout.Flexed(1, pad(0, 14, 0, 14, u.progress(float32(r.frac), 4))),
+			layout.Flexed(1, pad(0, 14, 0, 14, r.track)),
 			layout.Rigid(u.text(fmt.Sprintf("%s / %s  ·  %.1f%%", number(r.ch+1), number(r.book.Chapters), r.frac*100), T{size: 13, color: u.p.dim})),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(u.btn("foot/next", "Next ›", B{look: quiet, off: r.ch >= r.book.Chapters-1 && i >= len(r.toc)-1}, func() { r.chapterBy(1) })))
@@ -1089,6 +1161,7 @@ func (r *reader) tocView(gtx C) D {
 			t := r.toc[rows[i]]
 			ind := unit.Dp(min(t.Level, 4)) * 12
 			return u.tocRow(fmt.Sprintf("toc/%d", rows[i]), t.Title, ind, rows[i] == now, r.edited[t.Ch] && !r.orig, func() {
+				u.blur = true // the keys go to the page again
 				if t.Ch == r.ch && r.cur != nil {
 					if k := r.find(t.Block); k >= 0 && t.Block > 0 {
 						r.go_(k)
@@ -1325,14 +1398,19 @@ func (r *reader) setPara(gtx C, i int) *setPara {
 
 // picSize is how large a picture is drawn. It is zero for a kind of picture
 // that the app cannot draw.
-func (r *reader) picSize(gtx C, b *block) image.Point {
+func (r *reader) picSize(gtx C, i int) image.Point {
+	b := &r.cur.blocks[i]
 	if b.W == 0 || b.H == 0 {
 		return image.Point{}
 	}
 	w := max(40, r.set.Width-r.indent(gtx, b))
 	s := image.Pt(min(w, gtx.Dp(unit.Dp(b.W))), 0)
-	if s.Y = s.X * b.H / b.W; s.Y > r.lim {
-		s = image.Pt(max(1, r.lim*b.W/b.H), r.lim)
+	lim := r.lim
+	if i+1 < len(r.cur.blocks) && r.cur.blocks[i+1].Caption { // room for it below
+		lim = max(lim/2, lim-int(r.set.Size*0.85)-r.setPara(gtx, i+1).size.Y)
+	}
+	if s.Y = s.X * b.H / b.W; s.Y > lim {
+		s = image.Pt(max(1, lim*b.W/b.H), lim)
 	}
 	return s
 }
@@ -1349,7 +1427,7 @@ func (r *reader) block(gtx C, i, left int) int {
 		fill(gtx.Ops, alpha(r.set.Ink, 90), s)
 		return gap*3 + s.Y
 	case pict:
-		s := r.picSize(gtx, b)
+		s := r.picSize(gtx, i)
 		if s.Y == 0 {
 			return 0
 		}
@@ -1502,12 +1580,20 @@ func (r *reader) selTools() W {
 			l = append(l, b("fix", "Fix word", func() { u.fixWord(newRule(txt)) }))
 		}
 		l = append(l, b("edit", "Edit", func() { r.editPara(blocks[0]) }),
+			b("cut", "Remove", func() {
+				n := len([]rune(strings.TrimSpace(r.cur.blocks[max(0, r.find(blocks[0]))].text())))
+				u.cutBox(newCut(txt, len([]rune(txt))*10 >= n*8), r.book.ID)
+			}),
 			b("note", "Note", func() {
 				r.editNote(store.Mark{Ch: r.ch, Block: blocks[0], At: at, Quote: strings.Join(strings.Fields(txt), " ")})
 			}),
 			b("tr", "Translate", func() { u.ai.sel = blocks; u.ai.scope = "sel"; u.set.Task = "translate"; r.openPanel("ai") }),
+			b("art", "Picture", func() { r.scene(blocks) }),
 			b("ai", "AI", func() { u.ai.sel = blocks; u.ai.scope = "sel"; r.openPanel("ai") }),
 			b("who", "Speaker", func() { u.speaker(blocks) }))
+		if r.edited[r.ch] {
+			l = append(l, b("undo", "Undo changes", func() { r.undoEdits(blocks) }))
+		}
 	}
 	if len(blocks) > 0 {
 		l = append(l, b("listen", "Listen from here", func() { u.nar.start(r.ch, blocks[0]) }))
@@ -1519,6 +1605,24 @@ func (r *reader) openPanel(n string) {
 	if r.panel != n {
 		r.togglePanel(n)
 	}
+}
+
+// undoEdits brings back the text of the book in the selected paragraphs.
+func (r *reader) undoEdits(blocks []int) {
+	ch := r.ch
+	bg(r.u, func() (v none, err error) {
+		for _, b := range blocks {
+			if v, err = post[none](r.u.h, "/api/revert", obj{"b": r.book.ID, "ch": ch, "block": b}); err != nil {
+				return
+			}
+		}
+		return
+	}, func(none) {
+		r.changed(ch)
+		r.hasSel = false
+		r.reload()
+		r.refreshToc()
+	})
 }
 
 // editPara changes one paragraph by hand.

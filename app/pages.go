@@ -96,7 +96,7 @@ func (r *reader) divide(gtx C, h int) {
 			put(s)
 			continue
 		case pict:
-			s := r.picSize(gtx, b)
+			s := r.picSize(gtx, i)
 			if s.Y == 0 {
 				continue
 			}
@@ -284,10 +284,11 @@ func (u *ui) winBtns() W {
 	b := func(name, label string, i W, do func()) W {
 		return u.btn("win/"+name, label, B{look: quiet, small: true, icon: i}, do)
 	}
+	look := u.btn("win/look", "Theme", B{look: quiet, small: true, icon: u.themeIcon()}, func() { u.open(u.themeMenu()) })
 	if !u.full {
-		return b("full", "Full screen (F11)", icon([]f32.Point{p(1, 5), p(1, 1), p(5, 1)}, []f32.Point{p(9, 1), p(13, 1), p(13, 5)}, []f32.Point{p(1, 9), p(1, 13), p(5, 13)}, []f32.Point{p(13, 9), p(13, 13), p(9, 13)}), u.fullscreen)
+		return flow(2, look, b("full", "Full screen (F11)", icon([]f32.Point{p(1, 5), p(1, 1), p(5, 1)}, []f32.Point{p(9, 1), p(13, 1), p(13, 5)}, []f32.Point{p(1, 9), p(1, 13), p(5, 13)}, []f32.Point{p(13, 9), p(13, 13), p(9, 13)}), u.fullscreen))
 	}
-	return flow(2, b("min", "Minimize", icon([]f32.Point{p(2, 7), p(12, 7)}), func() {
+	return flow(2, look, b("min", "Minimize", icon([]f32.Point{p(2, 7), p(12, 7)}), func() {
 		if u.win != nil {
 			go u.win.Perform(system.ActionMinimize)
 		}

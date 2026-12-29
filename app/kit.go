@@ -39,24 +39,6 @@ type palette struct {
 	dark                                                         bool
 }
 
-var themes = map[string]palette{
-	"light": {rgb(0xf7f8f7), rgb(0xffffff), rgb(0x1d2321), rgb(0x5d6a65), rgb(0xdbe1de), rgb(0x0f6b57), rgb(0xffffff), rgb(0xe3f0ec), rgb(0xffe08a), rgb(0xa8321f), rgb(0xb7791f), false},
-	"sepia": {rgb(0xece0c8), rgb(0xf5ecd9), rgb(0x3d3123), rgb(0x76654d), rgb(0xd9c9aa), rgb(0x8a4b17), rgb(0xffffff), rgb(0xeadabb), rgb(0xf3c969), rgb(0xa8321f), rgb(0xa8660f), false},
-	"gray":  {rgb(0x3b3e3d), rgb(0x484c4a), rgb(0xe6e8e7), rgb(0xb4bab7), rgb(0x5d6260), rgb(0x8fdcc6), rgb(0x12231e), rgb(0x55605c), rgb(0x80692a), rgb(0xf2a39c), rgb(0xe9b949), true},
-	"dark":  {rgb(0x181c1b), rgb(0x1f2423), rgb(0xd3dad7), rgb(0x8f9b96), rgb(0x323a38), rgb(0x6cc5ad), rgb(0x10201b), rgb(0x26352f), rgb(0x6b5a1d), rgb(0xf2a39c), rgb(0xe9b949), true},
-	"black": {rgb(0x000000), rgb(0x000000), rgb(0xb9bfbc), rgb(0x7d8682), rgb(0x262b29), rgb(0x6cc5ad), rgb(0x04110d), rgb(0x14211d), rgb(0x5a4b16), rgb(0xf2a39c), rgb(0xe9b949), true},
-}
-
-// desks are the colors of Be a Writer: a cool desk, white paper and a blue
-// pencil, so that writing feels like another room than reading.
-var desks = map[string]palette{
-	"light": {rgb(0xe9edf4), rgb(0xfdfdff), rgb(0x1b2234), rgb(0x586279), rgb(0xd0d7e4), rgb(0x2a4fc4), rgb(0xffffff), rgb(0xdfe6fa), rgb(0xffe08a), rgb(0xb9302a), rgb(0xb7791f), false},
-	"sepia": {rgb(0xe9dfca), rgb(0xf9f3e6), rgb(0x33291d), rgb(0x6f604a), rgb(0xd7caaf), rgb(0x2f4fae), rgb(0xffffff), rgb(0xdcdfe6), rgb(0xf3c969), rgb(0xa8321f), rgb(0xa8660f), false},
-	"gray":  {rgb(0x31353e), rgb(0x3c414c), rgb(0xe5e8f0), rgb(0xb0b7c6), rgb(0x545b6a), rgb(0xadbfff), rgb(0x0f1630), rgb(0x495372), rgb(0x80692a), rgb(0xff9f96), rgb(0xe9b949), true},
-	"dark":  {rgb(0x0f131c), rgb(0x181d29), rgb(0xd3d9e6), rgb(0x8f99ae), rgb(0x2c3447), rgb(0x93abff), rgb(0x0f1630), rgb(0x232d4c), rgb(0x6b5a1d), rgb(0xff9087), rgb(0xe9b949), true},
-	"black": {rgb(0x000000), rgb(0x0b0d13), rgb(0xb9c0cf), rgb(0x7f899e), rgb(0x232939), rgb(0x93abff), rgb(0x0f1630), rgb(0x192140), rgb(0x5a4b16), rgb(0xff9087), rgb(0xe9b949), true},
-}
-
 const bookFace = "Literata, Georgia, Nirmala UI, serif"
 
 const uiFace = "Segoe UI, Inter, Nirmala UI, sans-serif"
@@ -64,24 +46,26 @@ const uiFace = "Segoe UI, Inter, Nirmala UI, sans-serif"
 // kit keeps the state of the controls by name, so that screens can be written
 // as plain lists of controls.
 type kit struct {
-	th     *material.Theme
-	p      palette
-	clicks map[string]*widget.Clickable
-	eds    map[string]*widget.Editor
-	lists  map[string]*widget.List
-	bars   map[string]*slider
-	typing bool // a text field has the keyboard
-	was    bool // the same, in the frame before
-	mouse  image.Point
-	focus  string // the field that gets the keyboard in the next frame
-	menu   *menu
-	later  func(func()) // runs a click before the next frame, as it may close what is being drawn
+	th      *material.Theme
+	p       palette
+	clicks  map[string]*widget.Clickable
+	seconds map[string]*bool
+	eds     map[string]*widget.Editor
+	told    map[string]string // what the screen knows a field to hold
+	lists   map[string]*widget.List
+	bars    map[string]*slider
+	typing  bool // a text field has the keyboard
+	was     bool // the same, in the frame before
+	mouse   image.Point
+	focus   string // the field that gets the keyboard in the next frame
+	menu    *menu
+	later   func(func()) // runs a click before the next frame, as it may close what is being drawn
 }
 
 func newKit(sh *text.Shaper) *kit {
 	th := material.NewTheme()
 	th.Shaper = sh
-	return &kit{th: th, p: themes["light"], clicks: map[string]*widget.Clickable{}, eds: map[string]*widget.Editor{}, lists: map[string]*widget.List{}, bars: map[string]*slider{}, later: func(f func()) { f() }}
+	return &kit{th: th, p: paletteOf("light", "green"), clicks: map[string]*widget.Clickable{}, seconds: map[string]*bool{}, eds: map[string]*widget.Editor{}, told: map[string]string{}, lists: map[string]*widget.List{}, bars: map[string]*slider{}, later: func(f func()) { f() }}
 }
 
 func at[T any](m map[string]*T, k string) *T {
@@ -346,6 +330,8 @@ type B struct {
 	small bool
 	key   string   // shortcut shown beside the label
 	hue   *palette // colors of its own for a main button
+	dot   color.NRGBA
+	over  bool // chosen with the arrow keys
 }
 
 func (k *kit) btn(name, label string, b B, do func()) W {
@@ -361,7 +347,7 @@ func (k *kit) btn(name, label string, b B, do func()) W {
 			}
 		}
 		fg, bg, line := k.p.ink, color.NRGBA{}, k.p.line
-		over := c.Hovered() && !b.off
+		over := (c.Hovered() || b.over) && !b.off
 		switch b.look {
 		case mainB:
 			fg, bg, line = k.p.on, k.p.accent, color.NRGBA{}
@@ -430,6 +416,15 @@ func (k *kit) btn(name, label string, b B, do func()) W {
 				}
 				return layout.Inset{Top: v, Bottom: v, Left: h, Right: h}.Layout(gtx, func(gtx C) D {
 					l := k.text(label, T{size: size, color: fg, bold: b.on && b.look == rowB, lines: 1})
+					if t := l; b.dot.A > 0 {
+						l = func(gtx C) D {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(func(gtx C) D {
+								s := image.Pt(gtx.Dp(14), gtx.Dp(14))
+								round(gtx.Ops, b.dot, s, s.X/2)
+								return D{Size: s.Add(image.Pt(gtx.Dp(9), 0))}
+							}), layout.Rigid(t))
+						}
+					}
 					if b.key == "" {
 						if b.look == linkB {
 							gtx.Constraints.Min.X = 0
@@ -637,8 +632,10 @@ func (k *kit) field(name string, f F) W {
 			}
 			switch ev.(type) {
 			case widget.ChangeEvent:
-				if f.change != nil {
-					f.change(e.Text())
+				if t := e.Text(); t != k.told[name] {
+					if k.told[name] = t; f.change != nil {
+						f.change(t)
+					}
 				}
 			case widget.SubmitEvent:
 				if f.enter != nil {
@@ -680,6 +677,7 @@ func (k *kit) put(name, s string) {
 	if e := at(k.eds, name); e.Text() != s {
 		e.SetText(s)
 	}
+	k.told[name] = s
 }
 
 func (k *kit) labeled(label string, w W) W { return stack(5, k.label(label), w) }
@@ -727,6 +725,7 @@ type entry struct {
 	label, key string
 	do         func() // without it, the line is a heading, or a rule if empty
 	on         bool
+	dot        color.NRGBA // a color shown before the label
 }
 
 type menu struct {
@@ -735,6 +734,24 @@ type menu struct {
 	size  image.Point
 	tag   bool
 	list  widget.List
+	sel   int  // the line that the arrow keys chose, plus one
+	seen  bool // it was drawn before
+}
+
+// step moves the choice up or down, past headings and rules.
+func (m *menu) step(d int) {
+	n := len(m.items)
+	i := m.sel - 1
+	if i < 0 && d < 0 {
+		i = 0
+	}
+	for range n {
+		if i = (i + d + n) % n; m.items[i].do != nil {
+			m.sel = i + 1
+			m.list.ScrollTo(max(0, i-6))
+			return
+		}
+	}
 }
 
 func (k *kit) open(items []entry) { k.menu = &menu{at: k.mouse, items: items} }
@@ -825,7 +842,7 @@ func (k *kit) drawMenu(gtx C) {
 				case x.do == nil:
 					return pad(7, 13, 3, 13, k.text(x.label, T{size: 12, color: k.p.dim, bold: true}))(gtx)
 				}
-				return k.btn("menu/"+string(rune(0x100+i)), x.label, B{look: rowB, on: x.on, key: x.key}, func() {
+				return k.btn("menu/"+string(rune(0x100+i)), x.label, B{look: rowB, on: x.on, key: x.key, dot: x.dot, over: i == m.sel-1}, func() {
 					if k.menu == m {
 						k.menu = nil
 					}

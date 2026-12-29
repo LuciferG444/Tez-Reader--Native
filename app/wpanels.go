@@ -80,6 +80,9 @@ func (w *writer) openPanel(p string) {
 	u, s := w.u, &w.pan
 	w.keepPerson()
 	w.panel = p
+	if w.e != nil {
+		w.e.calm = false
+	}
 	w.focus()
 	switch p {
 	case "people":

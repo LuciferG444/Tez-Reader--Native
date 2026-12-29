@@ -130,6 +130,11 @@ func (u *ui) refresh() {
 		if u.lib.view.kind == "col" && !slices.Contains(s.cols, u.lib.view.v) {
 			u.lib.view = view{"all", ""}
 		}
+		if u.nv != nil {
+			if b := u.lib.find(u.nv.v.Book.ID); b != nil {
+				u.nv.v.Book, u.nv.v.Web = b, s.web[b.ID]
+			}
+		}
 	})
 }
 
@@ -139,6 +144,7 @@ func (u *ui) home() {
 		u.r.flush()
 		u.r = nil
 	}
+	u.nv = nil
 	u.leaveWriter()
 	u.title("")
 	u.refresh()
@@ -172,6 +178,10 @@ type opened struct {
 	Choose []string     `json:"choose"`
 	Path   string       `json:"path"`
 	Web    *webView     `json:"web"`
+
+	Summary    string `json:"summary"`
+	OwnSummary bool   `json:"ownSummary"`
+	NoToc      bool   `json:"noToc"`
 }
 
 type tocEntry struct {
@@ -223,7 +233,7 @@ func (u *ui) opening(work func() (*opened, error)) {
 			u.choose(v)
 			return
 		}
-		u.read(v)
+		u.novel(v, false)
 	})
 }
 
@@ -325,13 +335,21 @@ func (u *ui) views() W {
 	for _, c := range u.lib.cols {
 		l = append(l, row(view{"col", c}, c))
 	}
-	l = append(l, u.btn("newcol", "New collection…", B{look: rowB}, func() { u.nameCollection("", nil) }), pad(16, 0, 0, 0, u.btn("folder", "Library folder…", B{look: rowB}, u.folderBox)))
+	l = append(l, u.btn("newcol", "New collection…", B{look: rowB}, func() { u.nameCollection("", nil) }), pad(16, 0, 4, 0, u.hr()))
+	for _, x := range []struct{ t, p string }{{"Names…", "names"}, {"Voices…", "voice"}, {"Appearance…", "look"}} {
+		l = append(l, u.btn("side/"+x.p, x.t, B{look: rowB}, func() { u.panelOr(x.p) }))
+	}
+	l = append(l, u.btn("side/ai", "AI tools…", B{look: rowB}, u.toolsBox), u.btn("folder", "Library folder…", B{look: rowB}, u.folderBox))
 	return u.scroll("views", 0, l...)
 }
 
-// writerBtn opens Be a Writer. It has the blue of that room.
+// writerBtn opens Be a Writer. Its color always differs from the app's own.
 func (u *ui) writerBtn() W {
-	p := desks[u.set.Theme]
+	c := "blue"
+	if u.set.Color == c {
+		c = "red"
+	}
+	p := paletteOf(u.set.Theme, c)
 	return u.btn("writer", "Be a Writer", B{look: mainB, hue: &p}, u.openWriter)
 }
 
@@ -442,7 +460,7 @@ func (u *ui) bookCell(b store.Entry) W {
 		if b.Rating > 0 {
 			meta = append(meta, u.stars("", b.Rating, nil))
 		}
-		return stack(6, func(gtx C) D {
+		return u.second("book2/"+b.ID, func() { u.open(u.bookMenu(b)) }, stack(6, func(gtx C) D {
 			return c.Layout(gtx, func(gtx C) D {
 				pointer.CursorPointer.Add(gtx.Ops)
 				var by W
@@ -451,16 +469,12 @@ func (u *ui) bookCell(b store.Entry) W {
 				}
 				return stack(4, u.cover(b, c.Hovered()), u.text(b.Title, T{size: 14, bold: true, lines: 2}), by, u.progress(float32(p)/100, 3), u.text(where, T{size: 12, color: u.p.dim, lines: 1}))(gtx)
 			})
-		}, ends(flow(8, meta...), u.btn("dots/"+b.ID, "Options", B{look: quiet, icon: u.dots()}, func() { u.open(u.bookMenu(b)) })))(gtx)
+		}, ends(flow(8, meta...), u.btn("dots/"+b.ID, "Options", B{look: quiet, icon: u.dots()}, func() { u.open(u.bookMenu(b)) }))))(gtx)
 	}
 }
 
 func (u *ui) bookMenu(b store.Entry) []entry {
-	l := []entry{{label: "Read", do: func() { u.openBook(obj{"id": b.ID}) }}, {label: "Status, rating and collections…", do: func() { u.details(b.ID) }}, {label: "Cover…", do: func() { u.coverBox(b.ID) }}, {label: "Export as EPUB…", do: func() { u.export(b.ID) }}, {label: "Open its folder", do: func() { u.showFolder(b.ID) }}}
-	if w := u.webMenu(b.ID); w != nil {
-		l = append(append(l, entry{}), w...)
-	}
-	return append(l, entry{}, entry{label: "Remove from library…", do: func() { u.remove(b) }})
+	return append([]entry{{label: "Open", do: func() { u.openBook(obj{"id": b.ID}) }}, {}}, u.novelItems(b.ID)...)
 }
 
 func (u *ui) remove(b store.Entry) {

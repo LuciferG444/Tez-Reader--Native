@@ -15,7 +15,9 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Gets a novel **from a link**: paste the address of its page on a website, check the chapter list, and it becomes a book in your library. You can read while the rest comes in.
 - Looks for **new chapters** twice a day while it is open, or when you ask, and adds them at the end. Your place, notes, edits and name fixes stay.
 - PDF novels are turned into normal flowing text with chapters.
-- Five themes, any of eight background and text colors, eight fonts, and your own text size, line spacing and width.
+- Each novel has its own page with its cover, summary, progress and chapters.
+- The whole app comes in **blue, green or red**, each from light to black. The round sign at the top right changes it. The page can also have any background and text color.
+- Eight fonts, and your own text size, line spacing and width.
 - Search inside a novel, bookmarks, and notes on selected words.
 - It opens each novel where you stopped.
 - Read by scrolling, or **turn pages** with one page or two side by side. Settings, Appearance has the choice.
@@ -23,16 +25,22 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 
 ![Getting a novel from a link, shown with a test site](docs/link.png)
 
+![The page of a novel](docs/novel.png)
+
 ### Fixing names and words
 - Replace a wrong name or word everywhere in one novel, or in all novels, and see the changes before you save.
 - The app lists the names it finds in a novel and points out similar spellings that may be the same person.
 - Edit any paragraph by hand.
+- **Refine** a novel: change its title, author, summary and cover, and tidy its text and chapters.
+- **Remove watermarks**, the lines that websites put into a text. The app points out lines that look like one.
 - A switch at the top goes between **Original** and your **Translated** or **Edited** text.
 
 ![Selected words with the buttons beside them, in the dark theme](docs/reading-dark.png)
 
 ### Translating and editing with AI
 - Translate, smooth out a rough machine translation, or give your own instruction, for selected paragraphs, a chapter, a range of chapters or the whole novel.
+- **Remove a translation** again, from some chapters or the whole novel.
+- Have AI draw **a scene or a character** while you read, or paste a picture of your own. The pictures you keep stand in the text.
 - Character names are remembered, to keep them the same from chapter to chapter.
 - You choose the tool:
 
@@ -53,6 +61,7 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Your own novels, in their own library, marked as Writing, Idea, On hold, Finished or Dropped.
 - A clean page with bold, italics, headings, quotes, scene breaks, footnotes, pictures, find and replace, word counts and a daily goal.
 - Each novel has a **contents page** with its cover, word counts and chapters. Open, add, rename and delete chapters there, and drag them into another order. Exported books get a contents page too.
+- **Focus** (`F9`) hides everything but the page. Misspelled words are underlined, with the spelling checker of Windows.
 - Everything is saved as you type. Earlier versions of each chapter are kept, and deleted chapters can be brought back.
 - The AI editor suggests corrections, and you accept or reject each one.
 - A page for each character, loose notes, and a name generator that works offline.
@@ -74,11 +83,10 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 
 Both apps use the same library folder, so your novels, notes, translations and downloaded voices are in both. Only one of them can be open at a time.
 
-Not in this edition:
+This edition does what Tez Reader does, with these differences:
 
-- Pictures of scenes drawn by AI while you read
-- Refine, which finds chapters and removes watermarks
-- Mac and Linux. The code builds on Linux for development, but it has only been made ready for Windows
+- It runs only on Windows. The code builds on Linux for development, but no Mac or Linux version is made
+- It has no browser engine, so a book's own fonts and page design are not shown, only its headings, bold, italics, pictures and links
 
 ## Install
 
@@ -103,9 +111,12 @@ It installs for you only and does not ask for an administrator. Uninstalling it 
 | `M` | Bookmarks and notes |
 | `N` | Names and words |
 | `A` | AI |
+| `I` | Pictures |
+| `H` | The page of the novel |
 | `L` | Listen or pause |
 | `S` / `W` | Narrator: skip or go back one paragraph |
 | `O` | Switch between the original and your version |
+| `F9` | Focus, in Be a Writer |
 | `F1` | All shortcuts |
 | `F11` | Full screen |
 | `F10` | Show or hide the options in full screen |
