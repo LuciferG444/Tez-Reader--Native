@@ -64,10 +64,21 @@ jobs:
         with: { name: windows, path: files }
       - run: |
           cat > notes.md <<'N'
-          For Windows 10 or 11, 64-bit.
+          A fast novel reader for Windows 10 or 11, 64-bit, that draws its own window and text, with no web view.
 
           - **TezReader-Native-Setup.exe** installs the app
           - **TezReader-Native.exe** runs without installing
+
+          **What it does**
+
+          - Opens EPUB and PDF novels, and gets a novel from a link. New chapters are added when they come out
+          - Fixes names and words across a whole novel, and translates with your own AI tools
+          - Reads aloud offline, with a voice for each character
+          - Gives any novel a cover: your own picture, or one that AI makes
+          - Be a Writer: write your own novels, with a contents page for each one, and save them as EPUB
+          - In full screen the options hide, and a small bar at the top brings them back without covering the text
+
+          The [front page](https://github.com/LuciferG444/Tez-Reader--Native#readme) has pictures and the full list. This download is replaced whenever the app is updated.
 
           The app is not signed, so Windows may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
           N

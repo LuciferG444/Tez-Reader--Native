@@ -1,6 +1,6 @@
 # Tez Reader - Native
 
-A fast novel reader for Windows that draws its own window and text. It has no web view and no browser engine inside. It opens EPUB and PDF books, fixes wrong names and words across a whole novel, translates chapters with the AI tool you already use, reads aloud offline, and has a place to write your own novel.
+A fast novel reader for Windows that draws its own window and text, with no web view or browser engine inside. It opens EPUB and PDF books, gets novels from a link, fixes wrong names and words across a whole novel, translates chapters with the AI tool you already use, and reads aloud offline. It also has a separate place to write your own novels.
 
 **Download:** [Windows installer](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native-Setup.exe) · [Windows, without installing](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native.exe)
 
@@ -12,18 +12,23 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 
 ### Reading
 - Opens **EPUB** and **PDF** files, and **ZIP** files that hold books. You can also drop a file on the window.
-- Gets a novel **from a link**. Paste the address of its page on a website, check the chapter list, and it becomes a book in your library. You can read while the rest comes in, and new chapters are added when they come out.
+- Gets a novel **from a link**: paste the address of its page on a website, check the chapter list, and it becomes a book in your library. You can read while the rest comes in.
+- Looks for **new chapters** twice a day while it is open, or when you ask, and adds them at the end. Your place, notes, edits and name fixes stay.
 - PDF novels are turned into normal flowing text with chapters.
 - Five themes, any of eight background and text colors, eight fonts, and your own text size, line spacing and width.
 - Search inside a novel, bookmarks, and notes on selected words.
 - It opens each novel where you stopped.
-- In full screen (`F11`) the bars hide. Move the mouse to the top, or scroll up, for a small handle that brings the options back. The page moves down for them, so they cover no text.
+- In **full screen** the options hide while you read or write. Move the mouse to the top or scroll up, and a small bar in the top middle brings them back. The page moves down for them, so they cover no text.
+
+![Getting a novel from a link, shown with a test site](docs/link.png)
 
 ### Fixing names and words
 - Replace a wrong name or word everywhere in one novel, or in all novels, and see the changes before you save.
 - The app lists the names it finds in a novel and points out similar spellings that may be the same person.
 - Edit any paragraph by hand.
 - A switch at the top goes between **Original** and your **Translated** or **Edited** text.
+
+![Selected words with the buttons beside them, in the dark theme](docs/reading-dark.png)
 
 ### Translating and editing with AI
 - Translate, smooth out a rough machine translation, or give your own instruction, for selected paragraphs, a chapter, a range of chapters or the whole novel.
@@ -43,11 +48,13 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Choose a voice for each character. The app guesses who is speaking, so it is sometimes wrong. You can correct any line.
 
 ### Be a Writer
-- Write your own novels, with bold, italics, headings, quotes, scene breaks, footnotes and pictures. Everything is saved as you type, and earlier versions of a chapter can be brought back.
-- A **table of contents** page for each novel. Open, add, rename or delete chapters there, and drag them into another order. A deleted chapter can be brought back.
-- Pages for characters and notes, a name generator, and find and replace.
-- An AI editor that suggests changes. You accept or reject each one.
-- **Export** saves an EPUB with your cover and a contents page.
+- Your own novels, in their own library, marked as Writing, Idea, On hold, Finished or Dropped.
+- A clean page with bold, italics, headings, quotes, scene breaks, footnotes, pictures, find and replace, word counts and a daily goal.
+- Each novel has a **contents page** with its cover, word counts and chapters. Open, add, rename and delete chapters there, and drag them into another order. Exported books get a contents page too.
+- Everything is saved as you type. Earlier versions of each chapter are kept, and deleted chapters can be brought back.
+- The AI editor suggests corrections, and you accept or reject each one.
+- A page for each character, loose notes, and a name generator that works offline.
+- **Export** saves the novel as an EPUB with its cover.
 
 ![Writing a chapter with the page of a character open](docs/writing.png)
 
@@ -56,10 +63,10 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 ### Library
 - Reading status, star ratings, collections and notes for each novel.
 - Every novel has its own folder in `Tez Reader Library` in your home folder, with a copy of the book and your edits, notes and bookmarks. You can move the library anywhere.
-- Covers: use your own picture, one from the book, or one made by an AI tool.
+- Give any novel a **cover**: your own picture, one from the book, or one that AI makes.
 - **Export** saves a new EPUB with your edits, translations and word fixes in it.
 
-![Selected words with the buttons beside them, in the dark theme](docs/reading-dark.png)
+![Choosing a cover for a novel](docs/cover.png)
 
 ## Compared with Tez Reader
 
