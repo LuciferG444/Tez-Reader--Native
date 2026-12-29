@@ -1,0 +1,155 @@
+# Tez Reader - Native
+
+A fast novel reader for Windows that draws its own window and text. It has no web view and no browser engine inside. It opens EPUB and PDF books, fixes wrong names and words across a whole novel, translates chapters with the AI tool you already use, and reads aloud offline.
+
+**Download:** [Windows installer](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native-Setup.exe) · [Windows, without installing](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native.exe)
+
+![A novel with the chapter list and the names panel open](docs/names.png)
+
+This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Reader). [What differs](#compared-with-tez-reader) is listed below.
+
+## Features
+
+### Reading
+- Opens **EPUB** and **PDF** files, and **ZIP** files that hold books. You can also drop a file on the window.
+- PDF novels are turned into normal flowing text with chapters.
+- Five themes, any of eight background and text colors, eight fonts, and your own text size, line spacing and width.
+- Search inside a novel, bookmarks, and notes on selected words.
+- It opens each novel where you stopped.
+
+### Fixing names and words
+- Replace a wrong name or word everywhere in one novel, or in all novels, and see the changes before you save.
+- The app lists the names it finds in a novel and points out similar spellings that may be the same person.
+- Edit any paragraph by hand.
+- A switch at the top goes between **Original** and your **Translated** or **Edited** text.
+
+### Translating and editing with AI
+- Translate, smooth out a rough machine translation, or give your own instruction, for selected paragraphs, a chapter, a range of chapters or the whole novel.
+- Character names are remembered, to keep them the same from chapter to chapter.
+- You choose the tool:
+
+| Tool | What it needs |
+| --- | --- |
+| Claude (Claude Code), ChatGPT (Codex), Gemini (Antigravity) | The tool installed and signed in with your own account |
+| Ollama, LM Studio | A model running on your computer |
+| Claude, OpenAI or Gemini API | Your own API key, billed per use |
+| Any chat app | Nothing. Copy the text out and paste the reply back |
+
+### Reading aloud
+- 27 natural English voices, plus Hindi, Spanish, French, Italian and Portuguese ones, that run on your computer. They need one download of about 360 MB and then work offline. The voices built into Windows work too.
+- The narrator reads the text on the page, original or translated, and picks a voice for its language.
+- Choose a voice for each character. The app guesses who is speaking, so it is sometimes wrong. You can correct any line.
+
+### Library
+- Reading status, star ratings, collections and notes for each novel.
+- Every novel has its own folder in `Tez Reader Library` in your home folder, with a copy of the book and your edits, notes and bookmarks. You can move the library anywhere.
+- **Export** saves a new EPUB with your edits, translations and word fixes in it.
+
+![Selected words with the buttons beside them, in the dark theme](docs/reading-dark.png)
+
+## Compared with Tez Reader
+
+Both apps use the same library folder, so your novels, notes, translations and downloaded voices are in both. Only one of them can be open at a time.
+
+Not in this edition:
+
+- Be a Writer
+- Pictures drawn by AI
+- Refine, which finds chapters and removes watermarks
+- Turning pages with two pages side by side. This edition scrolls, and the arrow keys and `Space` move by a screen
+- Mac and Linux. The code builds on Linux for development, but it has only been made ready for Windows
+
+## Install
+
+You need Windows 10 or 11, 64-bit.
+
+1. Download [TezReader-Native-Setup.exe](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native-Setup.exe) and open it.
+2. Windows may show "Windows protected your PC" because the app is not signed. Click **More info**, then **Run anyway**.
+
+It installs for you only and does not ask for an administrator. Uninstalling it leaves your library where it is.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| `←` `→` `Space` | Move by a screen |
+| `Ctrl` + `←` / `→` | Previous or next chapter |
+| `Ctrl` + `O` | Open a book |
+| `Ctrl` + `F` | Search |
+| `Ctrl` + `+` / `-` | Text size |
+| `C` | Chapters |
+| `B` | Bookmark this place |
+| `M` | Bookmarks and notes |
+| `N` | Names and words |
+| `A` | AI |
+| `L` | Listen or pause |
+| `S` / `W` | Narrator: skip or go back one paragraph |
+| `O` | Switch between the original and your version |
+| `F1` | All shortcuts |
+| `F11` | Full screen |
+| `Esc` | Close a panel, or go back to the library |
+
+## Your files and privacy
+
+- Your original book files are never changed.
+- Books, notes and settings stay on your computer. Text is sent out only when you use an online AI tool, and then only the part you chose, with the names the app has collected for that novel.
+- API keys are stored encrypted with your Windows sign-in.
+
+## Known limits
+
+- Scanned PDFs are pictures of pages. They can be read, but translation, word fixes and the narrator need real text.
+- PDFs with complex layouts, such as columns or tables, may not convert cleanly.
+- A book's own fonts and page design are not used. Headings, bold, italics, pictures and links are.
+
+## Build it yourself
+
+You need [Go 1.27](https://go.dev/dl/), and [NSIS](https://nsis.sourceforge.io/) for the installer. This works on Windows with Git Bash, and on Linux:
+
+```
+build/windows/build.sh
+```
+
+The results are in `build/bin`. GitHub also builds the app and tries it on Windows, with the steps in `.github/workflows/build.yml`.
+
+To run the tests:
+
+```
+go test ./...
+```
+
+## How the code is organized
+
+Everything is Go. The window and the text are drawn with [Gio](https://gioui.org), which uses Direct3D 11 on Windows.
+
+| Folder | What it does |
+| --- | --- |
+| `app/` | The app: window, library, reading page, panels and narrator |
+| `epub/` | Opens books and exports edited copies |
+| `pdf/` | Turns a PDF into an EPUB |
+| `rules/` | Replaces words and names |
+| `ai/` | Talks to the AI tools |
+| `cast/` | Guesses who speaks each line |
+| `voice/` | Downloads and runs the offline voices |
+| `store/` | Keeps the library, one folder per novel |
+| `server/` | Connects the app to everything above, inside the program. It opens no port |
+| `art/`, `write/` | Pictures and your own novels, kept so that both editions can share a library |
+
+Settings and voices are kept in `%APPDATA%\TezReader`.
+
+## Contributors
+
+- [LuciferG444](https://github.com/LuciferG444), creator and owner
+- [Claude](https://github.com/claude), AI coding assistant by Anthropic
+
+## Contact
+
+luciferg.dev@gmail.com
+
+## License
+
+[MIT](LICENSE). The parts made by others are listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). The natural voices are a separate download:
+
+- [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) voices, Apache 2.0
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) speech engine, Apache 2.0. Its build includes [espeak-ng](https://github.com/espeak-ng/espeak-ng), GPL 3
+
+The pictures show *Moby-Dick* by Herman Melville, which is in the public domain.

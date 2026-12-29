@@ -9,7 +9,6 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public class Win {
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 }
@@ -28,14 +27,15 @@ if (!(Test-Path $exe)) { throw 'the installer did not install the app' }
 
 $t = Get-Date
 Start-Process $exe -ArgumentList "`"$root\build\one.epub`""
-while ([Win]::FindWindow([NullString]::Value, 'Tez Reader - Native') -eq 0) {
+function Main { $q = Get-Process TezReader-Native -ErrorAction SilentlyContinue | Select-Object -First 1; if ($q) { $q.MainWindowHandle } else { 0 } }
+while ((Main) -eq 0) {
   if (((Get-Date) - $t).TotalSeconds -gt 30) { Shot 'failed'; throw 'no window came up' }
   Start-Sleep -Milliseconds 50
 }
 "The window came up after $([int]((Get-Date) - $t).TotalMilliseconds) ms"
 Start-Sleep 5
 Shot '1-reading'
-$main = [Win]::FindWindow([NullString]::Value, 'Tez Reader - Native')
+$main = Main
 [Win]::SetForegroundWindow($main) | Out-Null
 [System.Windows.Forms.SendKeys]::SendWait('n'); Start-Sleep 2; Shot '2-names'
 [System.Windows.Forms.SendKeys]::SendWait('^o'); Start-Sleep 3; Shot '3-open'
