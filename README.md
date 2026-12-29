@@ -1,12 +1,12 @@
 # Tez Reader - Native
 
-A fast novel reader for Windows that draws its own window and text, with no web view or browser engine inside. It opens EPUB and PDF books, gets novels from a link, fixes wrong names and words across a whole novel, translates chapters with the AI tool you already use, and reads aloud offline. It also has a separate place to write your own novels.
+Tez Reader - Native is a fast, free and open-source EPUB reader for Windows, made for novels. It draws its own window and text, with no web view or browser engine inside. It opens EPUB and PDF books, gets novels from a link, fixes wrong names and words across a whole novel, translates chapters with the AI tool you already use, and reads aloud offline. It also has a separate place to write your own novels.
 
 **Download:** [Windows installer](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native-Setup.exe) · [Windows, without installing](https://github.com/LuciferG444/Tez-Reader--Native/releases/latest/download/TezReader-Native.exe)
 
 ![A novel with the chapter list and the names panel open](docs/names.png)
 
-This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Reader). [What differs](#compared-with-tez-reader) is listed below.
+This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Reader). [What differs](#compared-with-tez-reader) is listed below. For Android, there is [Tezroid](https://github.com/LuciferG444/Tezroid).
 
 ## Features
 
