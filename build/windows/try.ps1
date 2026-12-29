@@ -18,6 +18,10 @@ function Shot($name) {
   $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
   $i.Save("$shots\$name.png")
+  # A small copy goes into the log, to look at without downloading.
+  $m = New-Object System.IO.MemoryStream
+  (New-Object System.Drawing.Bitmap $i, ([int]($b.Width * 0.7)), ([int]($b.Height * 0.7))).Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  "SHOT $name " + [Convert]::ToBase64String($m.ToArray())
 }
 function Running { @(Get-Process TezReader-Native -ErrorAction SilentlyContinue).Count }
 
