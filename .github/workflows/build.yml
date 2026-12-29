@@ -76,6 +76,7 @@ jobs:
           - Reads aloud offline, with a voice for each character
           - Gives any novel a cover: your own picture, or one that AI makes
           - Be a Writer: write your own novels, with a contents page for each one, and save them as EPUB
+          - Scrolls, or turns pages with one page or two side by side
           - In full screen the options hide, and a small bar at the top brings them back without covering the text
 
           The [front page](https://github.com/LuciferG444/Tez-Reader--Native#readme) has pictures and the full list. This download is replaced whenever the app is updated.

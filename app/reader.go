@@ -42,8 +42,9 @@ type spot struct{ i, at int } // block in the chapter, character in the block
 func (a spot) less(b spot) bool { return a.i < b.i || a.i == b.i && a.at < b.at }
 
 type shown struct {
-	i    int // block
-	r    image.Rectangle
+	i    int             // block
+	r    image.Rectangle // the whole of it
+	c    image.Rectangle // the part in view
 	para *setPara
 }
 
@@ -109,6 +110,8 @@ type reader struct {
 	pend      *obj
 	pendTimer *time.Timer
 	at        int // the paragraph at the top
+	pg        pager
+	lim       int // the most height for a picture
 	frac      float64
 }
 
@@ -253,16 +256,17 @@ func (r *reader) show(k chKey, c *chapter, to dest) {
 	}
 }
 
-func (r *reader) clear() { r.sets, r.heights = map[int]*setPara{}, map[int]int{} }
+func (r *reader) clear() { r.sets, r.heights, r.pg.cols = map[int]*setPara{}, map[int]int{}, nil }
 
 // reset sets the page again after a change of its looks, at the same place.
 func (r *reader) reset() { r.set = typeset{} }
 
 // The list holds the notes for the chapter, then the blocks, then the end.
 func (r *reader) place(to dest) {
-	r.list.Position = layout.Position{BeforeEnd: true}
+	r.goTop()
 	if to.end {
 		r.list.Position.First = len(r.cur.blocks) + 1
+		r.go2(pageEnd)
 		return
 	}
 	i := -1
@@ -290,6 +294,12 @@ func (r *reader) place(to dest) {
 
 func (r *reader) go_(i int) {
 	r.list.Position = layout.Position{BeforeEnd: true, First: i + 1}
+	r.go2(spot{i, 0})
+}
+
+func (r *reader) goTop() {
+	r.list.Position = layout.Position{BeforeEnd: true}
+	r.go2(pageTop)
 }
 
 // find gives the block that holds a paragraph, or the next one there is.
@@ -328,6 +338,9 @@ func (r *reader) changed(chs ...int) {
 }
 
 func (r *reader) atEnd() bool {
+	if r.paged() {
+		return r.pg.first+r.pg.n >= len(r.pg.cols)
+	}
 	return r.cur != nil && r.list.Position.First+r.list.Position.Count >= len(r.cur.blocks)+2 && r.list.Position.OffsetLast >= 0
 }
 func (r *reader) atTop() bool { return r.list.Position.First == 0 && r.list.Position.Offset <= 0 }
@@ -336,6 +349,8 @@ func (r *reader) turn(d int) {
 	r.u.nar.hold = time.Now().Add(8 * time.Second)
 	r.tools, r.pop = false, nil
 	switch {
+	case r.paged():
+		r.flip(d)
 	case d > 0 && r.atEnd():
 		r.load(r.ch+1, dest{})
 	case d < 0 && r.atTop():
@@ -381,7 +396,7 @@ func (r *reader) chapterBy(d int) {
 		return
 	}
 	if d < 0 && i >= 0 && r.toc[i].Block > 0 {
-		r.list.Position = layout.Position{BeforeEnd: true}
+		r.goTop()
 		return
 	}
 	r.load(r.ch+d, dest{})
@@ -395,7 +410,7 @@ func (r *reader) moved() {
 	}
 	at, i := r.at, r.vis[0].i
 	for _, v := range r.vis {
-		if n := r.cur.blocks[v.i].N; n >= 0 && v.r.Max.Y > 8 {
+		if n := r.cur.blocks[v.i].N; n >= 0 && v.c.Max.Y > 8 {
 			at, i = n, v.i
 			break
 		}
@@ -404,8 +419,8 @@ func (r *reader) moved() {
 	if !r.atEnd() && r.cur.total > 0 {
 		f = float64(r.cur.cum[i]) / float64(r.cur.total)
 		for _, v := range r.vis {
-			if v.i == i && v.r.Dy() > 0 && v.r.Min.Y < 0 {
-				f += float64(-v.r.Min.Y) / float64(v.r.Dy()) * float64(len(r.cur.blocks[i].text())+20) / float64(r.cur.total)
+			if v.i == i && v.r.Dy() > 0 && v.r.Min.Y < v.c.Min.Y {
+				f += float64(v.c.Min.Y-v.r.Min.Y) / float64(v.r.Dy()) * float64(len(r.cur.blocks[i].text())+20) / float64(r.cur.total)
 			}
 		}
 	}
@@ -655,21 +670,32 @@ func (r *reader) hit(q image.Point) (spot, *shown, bool) {
 		if v.para == nil {
 			continue
 		}
-		if best.para == nil || q.Y >= v.r.Min.Y {
+		if v.c.Min.X-r.pg.half() > q.X && r.paged() {
+			break // in the column to the right
+		}
+		if best.para == nil || q.Y >= v.c.Min.Y || v.c.Max.X+r.pg.half() < q.X && r.paged() {
 			best = v
 		}
 	}
 	if best.para == nil {
 		return spot{}, nil, false
 	}
+	in := q.In(best.c)
+	if r.paged() {
+		q.Y = max(best.c.Min.Y, min(q.Y, best.c.Max.Y-1))
+	}
 	at, on := best.para.index(q.Sub(best.r.Min))
-	return spot{best.i, at}, best, on && q.In(best.r)
+	return spot{best.i, at}, best, on && in
 }
 
 func (r *reader) pointer(gtx C) {
 	cur := pointer.CursorDefault
+	wheel := pointer.ScrollRange{}
+	if r.paged() {
+		wheel = pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}
+	}
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: &r.tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Move | pointer.Cancel | pointer.Scroll, ScrollY: pointer.ScrollRange{}})
+		e, ok := gtx.Event(pointer.Filter{Target: &r.tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Move | pointer.Cancel | pointer.Scroll, ScrollY: wheel})
 		if !ok {
 			break
 		}
@@ -679,8 +705,12 @@ func (r *reader) pointer(gtx C) {
 		}
 		q := p.Position.Round()
 		switch p.Kind {
+		case pointer.Scroll:
+			if r.paged() && !p.Modifiers.Contain(key.ModCtrl) {
+				r.wheel(p.Scroll.Y)
+			}
 		case pointer.Press:
-			if p.Buttons != pointer.ButtonPrimary || q.X > r.view.X-gtx.Dp(14) || q.In(r.over) {
+			if p.Buttons != pointer.ButtonPrimary || !r.paged() && q.X > r.view.X-gtx.Dp(14) || q.In(r.over) {
 				continue
 			}
 			gtx.Execute(key.FocusCmd{Tag: &r.u.keyTag})
@@ -712,7 +742,8 @@ func (r *reader) pointer(gtx C) {
 			if abs(q.X-r.pressAt.X)+abs(q.Y-r.pressAt.Y) < gtx.Dp(4) && !r.hasSel {
 				continue
 			}
-			if q.Y < 0 {
+			if r.paged() {
+			} else if q.Y < 0 {
 				r.scroll(-gtx.Dp(16))
 			} else if q.Y > r.view.Y {
 				r.scroll(gtx.Dp(16))
@@ -835,11 +866,19 @@ func (r *reader) press(gtx C, k key.Event, ctrl bool) {
 			r.turn(1)
 		}
 	case key.NameDownArrow:
-		r.scroll(gtx.Dp(60))
+		if r.paged() {
+			r.turn(1)
+		} else {
+			r.scroll(gtx.Dp(60))
+		}
 	case key.NameUpArrow:
-		r.scroll(-gtx.Dp(60))
+		if r.paged() {
+			r.turn(-1)
+		} else {
+			r.scroll(-gtx.Dp(60))
+		}
 	case key.NameHome:
-		r.list.Position = layout.Position{BeforeEnd: true}
+		r.goTop()
 	case key.NameEnd:
 		if r.cur != nil {
 			r.place(dest{end: true})
@@ -930,12 +969,13 @@ func (r *reader) layout(gtx C) {
 		if u.full {
 			page = func(gtx C) D {
 				paper, _ := r.colors()
-				full, h := gtx.Constraints.Max, gtx.Dp(topRead)
-				fill(gtx.Ops, paper, full)
-				defer op.Offset(image.Pt(0, h)).Push(gtx.Ops).Pop()
-				gtx.Constraints = layout.Exact(image.Pt(full.X, full.Y-h))
+				size, strip := gtx.Constraints.Max, gtx.Dp(topRead)
+				fill(gtx.Ops, paper, size)
+				defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+				defer op.Offset(image.Pt(0, strip)).Push(gtx.Ops).Pop()
+				gtx.Constraints = layout.Exact(image.Pt(size.X, size.Y-strip))
 				r.page(gtx)
-				return D{Size: full}
+				return D{Size: size}
 			}
 		}
 		l = append(l, layout.Flexed(1, page))
@@ -1116,6 +1156,17 @@ func hex(s string) (color.NRGBA, bool) {
 	return rgb(x), true
 }
 
+func unitOf(v float32) unit.Dp { return unit.Dp(v) }
+
+func (r *reader) typeset(gtx C, w int, ink color.NRGBA) typeset {
+	s := &r.u.set
+	set := typeset{Face: fontOf(s.Font), Size: float32(gtx.Sp(unit.Sp(s.Size))), Lead: s.Lead, Width: w, Ink: ink, Link: r.u.p.accent}
+	if _, own := hex(s.Paper); own {
+		set.Link = ink
+	}
+	return set
+}
+
 func (r *reader) page(gtx C) D {
 	u := r.u
 	size := gtx.Constraints.Max
@@ -1139,12 +1190,13 @@ func (r *reader) page(gtx C) D {
 		}
 		return D{Size: size}
 	}
-	side := gtx.Dp(38)
-	w := max(gtx.Dp(120), min(gtx.Dp(unit.Dp(u.set.Width*16)), size.X-2*side))
-	set := typeset{Face: fontOf(u.set.Font), Size: float32(gtx.Sp(unit.Sp(u.set.Size))), Lead: u.set.Lead, Width: w, Ink: ink, Link: u.p.accent}
-	if _, own := hex(u.set.Paper); own {
-		set.Link = ink
+	if r.paged() {
+		return r.spread(gtx, ink)
 	}
+	side := gtx.Dp(38)
+	r.lim = max(200, r.view.Y*9/10)
+	w := max(gtx.Dp(120), min(gtx.Dp(unit.Dp(u.set.Width*16)), size.X-2*side))
+	set := r.typeset(gtx, w, ink)
 	if set != r.set {
 		if r.set != (typeset{}) || r.sets == nil {
 			// Same paragraph at the top after the change.
@@ -1194,6 +1246,7 @@ func (r *reader) page(gtx C) D {
 				up := r.above(b, i-1)
 				s.r = image.Rect(left+ind, y+up, left+w, y+up+s.para.size.Y)
 			}
+			s.c = s.r.Intersect(image.Rect(0, 0, size.X, 1<<20))
 			r.vis = append(r.vis, s)
 		}
 		y += h
@@ -1254,12 +1307,41 @@ func (r *reader) tail(gtx C, left, w int) int {
 	return y + d.Size.Y + gtx.Dp(60)
 }
 
+// setPara gives a paragraph with its lines set.
+func (r *reader) setPara(gtx C, i int) *setPara {
+	p := r.sets[i]
+	if p == nil {
+		b := &r.cur.blocks[i]
+		t := r.set
+		t.Width = max(40, r.set.Width-r.indent(gtx, b))
+		if b.Caption {
+			t.Size *= 0.82
+		}
+		p = t.set(r.u.th.Shaper, b)
+		r.sets[i] = p
+	}
+	return p
+}
+
+// picSize is how large a picture is drawn. It is zero for a kind of picture
+// that the app cannot draw.
+func (r *reader) picSize(gtx C, b *block) image.Point {
+	if b.W == 0 || b.H == 0 {
+		return image.Point{}
+	}
+	w := max(40, r.set.Width-r.indent(gtx, b))
+	s := image.Pt(min(w, gtx.Dp(unit.Dp(b.W))), 0)
+	if s.Y = s.X * b.H / b.W; s.Y > r.lim {
+		s = image.Pt(max(1, r.lim*b.W/b.H), r.lim)
+	}
+	return s
+}
+
 func (r *reader) block(gtx C, i, left int) int {
 	u := r.u
 	b := &r.cur.blocks[i]
 	gap := int(r.set.Size * 0.85)
 	ind := r.indent(gtx, b)
-	w := max(40, r.set.Width-ind)
 	switch b.Kind {
 	case rule:
 		s := image.Pt(r.set.Width/4, max(1, gtx.Dp(1)))
@@ -1267,13 +1349,9 @@ func (r *reader) block(gtx C, i, left int) int {
 		fill(gtx.Ops, alpha(r.set.Ink, 90), s)
 		return gap*3 + s.Y
 	case pict:
-		if b.W == 0 || b.H == 0 { // a kind of picture the app cannot draw
+		s := r.picSize(gtx, b)
+		if s.Y == 0 {
 			return 0
-		}
-		s := image.Pt(min(w, gtx.Dp(unit.Dp(b.W))), 0)
-		s.Y = s.X * b.H / b.W
-		if lim := max(200, r.view.Y*9/10); s.Y > lim {
-			s = image.Pt(max(1, lim*b.W/b.H), lim)
 		}
 		defer op.Offset(image.Pt(left+(r.set.Width-s.X)/2, 0)).Push(gtx.Ops).Pop()
 		if p := u.pic.get(unescape(b.Img)); p.ready {
@@ -1283,13 +1361,7 @@ func (r *reader) block(gtx C, i, left int) int {
 		}
 		return s.Y + gap
 	}
-	p := r.sets[i]
-	if p == nil {
-		t := r.set
-		t.Width = w
-		p = t.set(u.th.Shaper, b)
-		r.sets[i] = p
-	}
+	p := r.setPara(gtx, i)
 	up := r.above(b, i)
 	defer op.Offset(image.Pt(left, up)).Push(gtx.Ops).Pop()
 	h := p.size.Y
@@ -1409,11 +1481,7 @@ func (r *reader) overlays(gtx C) {
 			to = e.at
 		}
 		for _, q := range v.para.rects(from, to) {
-			if near.Empty() {
-				near = q.Add(v.r.Min)
-			} else {
-				near = near.Union(q.Add(v.r.Min))
-			}
+			near = near.Union(q.Add(v.r.Min).Intersect(v.c)) // an empty one adds nothing
 		}
 	}
 	if near.Empty() {

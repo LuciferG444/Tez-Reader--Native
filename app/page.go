@@ -55,19 +55,21 @@ type link struct {
 }
 
 type block struct {
-	N      int // the paragraph's number in the book, or -1
-	Kind   kind
-	Head   int // 1 to 6 for headings
-	Align  text.Alignment
-	Indent int
-	Quote  bool
-	Edited string // "ai" or "manual"
-	Img    string
-	W, H   int // of the picture
-	IDs    []string
-	Mark   string // list bullet or number
-	Spans  []span
-	Links  []link
+	N       int // the paragraph's number in the book, or -1
+	Kind    kind
+	Head    int // 1 to 6 for headings
+	Align   text.Alignment
+	Indent  int
+	Quote   bool
+	Edited  string // "ai" or "manual"
+	Img     string
+	W, H    int // of the picture
+	IDs     []string
+	Mark    string // list bullet or number
+	Spans   []span
+	Links   []link
+	Art     string // a picture that was made for the novel
+	Caption bool   // of the picture before it
 }
 
 func (b *block) text() string {

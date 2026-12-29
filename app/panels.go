@@ -64,6 +64,27 @@ func (u *ui) look() {
 	u.theme()
 }
 
+// setMode changes between scrolling and pages, at the same place in the text.
+func (u *ui) setMode(mode string, cols int) {
+	to := spot{-1, 0}
+	if r := u.r; r != nil && len(r.vis) > 0 {
+		to = spot{r.vis[0].i, 0}
+		for _, v := range r.vis {
+			if v.c.Dy() > 0 {
+				to.i = v.i
+				break
+			}
+		}
+	}
+	u.set.Mode, u.set.Cols = mode, cols
+	u.look()
+	if u.r != nil && u.r.cur != nil {
+		if u.r.go_(to.i); to.i <= 0 {
+			u.r.goTop()
+		}
+	}
+}
+
 func (u *ui) loadPanel(n string) {
 	switch n {
 	case "names":
@@ -186,11 +207,19 @@ func (u *ui) lookPanel() []W {
 	if a, b = max(a, b), min(a, b); (s.Paper != "" || s.Ink != "") && (a+0.05)/(b+0.05) < 3 {
 		l = append(l, u.bad("These two colors are very close, so the text may be hard to read."))
 	}
-	return append(l,
+	mode := []W{u.seg("mode", []opt{{"scroll", "Scroll"}, {"pages", "Pages"}}, s.Mode, func(v string) { u.setMode(v, s.Cols) })}
+	width := u.labeled("Text width", u.slide("width", s.Width, 26, 80, 1, func(v float32) { s.Width = v; u.look() }))
+	if s.Mode == "pages" {
+		mode = append(mode, u.seg("cols", []opt{{"1", "One page"}, {"2", "Two pages"}}, strconv.Itoa(s.Cols), func(v string) { n, _ := strconv.Atoi(v); u.setMode("pages", n) }))
+		if s.Cols == 2 {
+			width = nil
+		}
+	}
+	return append(l, u.labeled("Reading", stack(7, mode...)),
 		u.labeled("Font", u.pick("font", readingFonts(), strings.Split(fontOf(s.Font), ",")[0], func(v string) { s.Font = v; u.look() })),
 		u.labeled(fmt.Sprintf("Text size: %.0f", s.Size), u.slide("size", s.Size, 13, 34, 1, func(v float32) { s.Size = v; u.look() })),
 		u.labeled(fmt.Sprintf("Line spacing: %.2f", s.Lead), u.slide("lead", s.Lead, 1.2, 2.4, 0.05, func(v float32) { s.Lead = v; u.look() })),
-		u.labeled("Text width", u.slide("width", s.Width, 26, 80, 1, func(v float32) { s.Width = v; u.look() })),
+		width,
 		u.check("marks", "Mark changed paragraphs in the margin", s.Marks, func(v bool) { s.Marks = v; u.save() }))
 }
 

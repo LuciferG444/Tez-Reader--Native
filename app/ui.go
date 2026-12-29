@@ -37,6 +37,8 @@ type prefs struct {
 	Lead       float32                      `json:"lead"`
 	Width      float32                      `json:"width"`
 	Font       string                       `json:"font"`
+	Mode       string                       `json:"mode"` // scroll or pages
+	Cols       int                          `json:"cols"`
 	Marks      bool                         `json:"marks"`
 	Lang       string                       `json:"lang"`
 	Task       string                       `json:"task"`
@@ -77,6 +79,12 @@ func (p *prefs) fix() {
 	lim(&p.Rate, 0.5, 2.5, 1)
 	lim(&p.WSize, 14, 30, 19)
 	lim(&p.WWidth, 26, 60, 38)
+	if p.Mode != "pages" {
+		p.Mode = "scroll"
+	}
+	if p.Cols != 1 {
+		p.Cols = 2
+	}
 	if p.VoiceBy == nil {
 		p.VoiceBy = map[string]map[string]string{}
 	}
@@ -437,7 +445,7 @@ func (u *ui) menuBar() W {
 		return u.btn("bar/"+n, n, B{look: quiet, small: true}, func() { u.open(items()) })
 	}
 	return func(gtx C) D {
-		d := pad(3, 8, 3, 8, flow(2, b("File", u.fileMenu), b("Settings", u.setMenu), b("Help", u.helpMenu)))(gtx)
+		d := pad(3, 8, 3, 8, ends(flow(2, b("File", u.fileMenu), b("Settings", u.setMenu), b("Help", u.helpMenu)), u.winBtns()))(gtx)
 		d.Size.X = gtx.Constraints.Max.X
 		return d
 	}

@@ -757,7 +757,7 @@ func (n *narrator) follow() {
 	n.moved = false
 	b := n.items[n.idx].block
 	for _, v := range r.vis {
-		if r.cur.blocks[v.i].N == b && v.r.Min.Y >= -4 && (v.r.Max.Y <= r.view.Y-20 || v.r.Min.Y < r.view.Y/4) {
+		if r.cur.blocks[v.i].N == b && (r.paged() || v.r.Min.Y >= -4 && (v.r.Max.Y <= r.view.Y-20 || v.r.Min.Y < r.view.Y/4)) {
 			return
 		}
 	}

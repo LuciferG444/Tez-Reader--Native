@@ -18,7 +18,8 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Five themes, any of eight background and text colors, eight fonts, and your own text size, line spacing and width.
 - Search inside a novel, bookmarks, and notes on selected words.
 - It opens each novel where you stopped.
-- In **full screen** the options hide while you read or write. Move the mouse to the top or scroll up, and a small bar in the top middle brings them back. The page moves down for them, so they cover no text.
+- Read by scrolling, or **turn pages** with one page or two side by side. Settings, Appearance has the choice.
+- In **full screen** (the button at the top right, or `F11`) the options hide while you read or write. Move the mouse to the top or scroll up, and a small bar in the top middle brings them back. The page moves down for them, so they cover no text.
 
 ![Getting a novel from a link, shown with a test site](docs/link.png)
 
@@ -77,7 +78,6 @@ Not in this edition:
 
 - Pictures of scenes drawn by AI while you read
 - Refine, which finds chapters and removes watermarks
-- Turning pages with two pages side by side. This edition scrolls, and the arrow keys and `Space` move by a screen
 - Mac and Linux. The code builds on Linux for development, but it has only been made ready for Windows
 
 ## Install
