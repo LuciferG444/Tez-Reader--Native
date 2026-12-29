@@ -138,6 +138,7 @@ func TestCovers(t *testing.T) {
 	c.s.Draw = func(_ context.Context, _ ai.Config, d ai.Drawing) ([]byte, error) { got = d; return pngOf(800, 1200), nil }
 	b, err := c.s.book(id)
 	must(t, err)
+	t.Cleanup(b.Close) // replaced books stay open for a while, and Windows cannot delete those
 	req := map[string]any{"b": id, "cover": true, "letters": true, "style": "ink", "extra": "a red moon", "tool": "codex"}
 	must(t, c.call("/api/art/draw", req, nil))
 	var st artState
@@ -165,6 +166,7 @@ func TestCovers(t *testing.T) {
 	if b, err = c.s.book(id); err != nil || !b.Own.Cover {
 		t.Fatal("the cover was not saved", err)
 	}
+	t.Cleanup(b.Close)
 	if c.call("/api/refine/cover", map[string]any{"b": id, "pic": "../x"}, nil) == nil {
 		t.Fatal("took a picture that does not exist")
 	}
