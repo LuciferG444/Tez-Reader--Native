@@ -1,0 +1,5 @@
+build/bin/
+tmp-data/
+*.syso
+build/shots/
+build/*.epub
