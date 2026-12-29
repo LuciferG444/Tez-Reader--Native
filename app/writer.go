@@ -475,9 +475,15 @@ func (w *writer) moveTo(id string) {
 
 func (w *writer) layout(gtx C) {
 	u := w.u
-	l := []layout.FlexChild{}
-	if !u.full || u.top.open {
-		l = append(l, layout.Rigid(u.menuBar()), layout.Rigid(u.hr()))
+	l := []layout.FlexChild{layout.Rigid(u.topBars(u.menuBar()))}
+	if u.full {
+		l = append(l, layout.Rigid(func(gtx C) D {
+			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(topWrite))
+			if w.e != nil {
+				fill(gtx.Ops, u.p.paper, size)
+			}
+			return D{Size: size}
+		}))
 	}
 	body := w.homeView
 	if w.e != nil {
@@ -490,7 +496,7 @@ func (w *writer) layout(gtx C) {
 		l = append(l, layout.Rigid(u.hr()), layout.Rigid(b))
 	}
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx, l...)
-	u.fullTop(gtx) // the options push the page down, or they would cover its tools
+	u.fullTop(gtx, topWrite)
 	// A change on the desk is saved without asking.
 	if w.e != nil && w.rev != w.e.d.rev {
 		w.rev = w.e.d.rev

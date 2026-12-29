@@ -70,6 +70,14 @@ function Click($x, $y) {
   [Win]::SetCursorPos($q.X, $q.Y) | Out-Null; Start-Sleep -Milliseconds 300
   [Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
 }
+
+# Full screen: the handle at the top brings the options back.
+[System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 2
+$mid = [int]([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width / 2)
+[Win]::SetCursorPos($mid, 9) | Out-Null; Start-Sleep 1; Shot '11-full'
+[Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1; Shot '12-options'
+[System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 2
+
 Click 42 57
 
 # A novel from a link, from a stand-in site on this computer.

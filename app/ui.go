@@ -379,7 +379,7 @@ func (u *ui) press(gtx C, k key.Event) {
 		u.fullscreen()
 		return
 	case k.Name == key.NameF10 && u.full:
-		u.top.open, u.top.h = !u.top.open, 0
+		u.top.open = !u.top.open
 		return
 	case k.Name == key.NameF1:
 		u.keysBox()
@@ -507,7 +507,7 @@ var shortcuts = []struct {
 	title string
 	keys  [][2]string
 }{
-	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen. The options hide; move to the top for the button that shows them"}, {"F10", "Show or hide the options in full screen"}}},
+	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen. The options hide; move to the top for the handle that shows them"}, {"F10", "Show or hide the options in full screen"}}},
 	{"Reading", [][2]string{{"← → Space", "Turn the page"}, {"Ctrl+← Ctrl+→", "Previous or next chapter"}, {"O", "Switch between the original and your changed text"}, {"Ctrl+F", "Search"}, {"Ctrl++ Ctrl+-", "Larger or smaller text"}, {"C", "Chapters"}, {"B", "Bookmark this place"}, {"M", "Bookmarks and notes"}, {"N", "Names and words"}, {"A", "AI"}, {"Ctrl+C", "Copy the selected text"}, {"Esc", "Close a panel, or go back to the library"}}},
 	{"Be a Writer", [][2]string{{"Ctrl+B I U", "Bold, italic, underline"}, {"Ctrl+Z Ctrl+Y", "Undo, redo"}, {"Ctrl+F", "Find and replace"}, {"Ctrl+Shift+N", "Footnote"}, {"Ctrl+Shift+X", "Strikethrough"}, {"Shift+Enter", "New line in the same paragraph"}}},
 	{"Narrator", [][2]string{{"L", "Listen or pause"}, {"S", "Skip one paragraph"}, {"W", "Back one paragraph"}}},

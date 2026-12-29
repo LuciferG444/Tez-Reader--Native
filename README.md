@@ -17,7 +17,7 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Five themes, any of eight background and text colors, eight fonts, and your own text size, line spacing and width.
 - Search inside a novel, bookmarks, and notes on selected words.
 - It opens each novel where you stopped.
-- In full screen (`F11`) the bars hide. Move the mouse to the top, or scroll up, for one button that brings the options back.
+- In full screen (`F11`) the bars hide. Move the mouse to the top, or scroll up, for a small handle that brings the options back. The page moves down for them, so they cover no text.
 
 ### Fixing names and words
 - Replace a wrong name or word everywhere in one novel, or in all novels, and see the changes before you save.

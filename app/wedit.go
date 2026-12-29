@@ -528,7 +528,6 @@ func (e *wedit) pointer(gtx C) {
 		head := len(e.vis) > 0 && e.vis[0].p == 0 && q.Y < e.vis[0].r.Min.Y-gtx.Dp(6)
 		switch p.Kind {
 		case pointer.Press:
-			e.u.top.open = false
 			if q.X > e.view.X-gtx.Dp(14) || head || len(e.vis) == 0 || q.Y > e.vis[len(e.vis)-1].r.Max.Y+gtx.Dp(400) {
 				continue
 			}
@@ -590,6 +589,7 @@ func (e *wedit) pointer(gtx C) {
 			e.d.set(e.d.a, at)
 			e.eol = eol
 		case pointer.Release, pointer.Cancel:
+			e.u.shutTop()
 			e.dragging = false
 		case pointer.Move:
 			e.cursor = pointer.CursorText

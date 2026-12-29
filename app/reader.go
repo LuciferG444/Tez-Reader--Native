@@ -684,7 +684,6 @@ func (r *reader) pointer(gtx C) {
 				continue
 			}
 			gtx.Execute(key.FocusCmd{Tag: &r.u.keyTag})
-			r.u.top.open = false
 			s, _, on := r.hit(q)
 			if gtx.Now.Sub(r.clickAt) < 400*time.Millisecond && abs(q.X-r.pressAt.X)+abs(q.Y-r.pressAt.Y) < gtx.Dp(8) {
 				r.clicks++
@@ -722,6 +721,7 @@ func (r *reader) pointer(gtx C) {
 				r.b, r.hasSel = s, s != r.a
 			}
 		case pointer.Release:
+			r.u.shutTop()
 			if !r.dragging {
 				continue
 			}
@@ -906,10 +906,7 @@ func (r *reader) togglePanel(n string) {
 
 func (r *reader) layout(gtx C) {
 	u := r.u
-	var top []layout.FlexChild
-	if !u.full {
-		top = append(top, layout.Rigid(u.menuBar()), layout.Rigid(u.hr()), layout.Rigid(r.bar), layout.Rigid(u.hr()))
-	}
+	top := []layout.FlexChild{layout.Rigid(u.topBars(u.menuBar(), r.bar))}
 	top = append(top, layout.Flexed(1, func(gtx C) D {
 		var l []layout.FlexChild
 		line := layout.Rigid(func(gtx C) D {
@@ -929,7 +926,19 @@ func (r *reader) layout(gtx C) {
 		if r.tocOpen && (room > gtx.Dp(900) || r.panel == "" && room > gtx.Dp(560)) {
 			l = append(l, side(280, r.tocView), line)
 		}
-		l = append(l, layout.Flexed(1, r.page))
+		page := r.page
+		if u.full {
+			page = func(gtx C) D {
+				paper, _ := r.colors()
+				full, h := gtx.Constraints.Max, gtx.Dp(topRead)
+				fill(gtx.Ops, paper, full)
+				defer op.Offset(image.Pt(0, h)).Push(gtx.Ops).Pop()
+				gtx.Constraints = layout.Exact(image.Pt(full.X, full.Y-h))
+				r.page(gtx)
+				return D{Size: full}
+			}
+		}
+		l = append(l, layout.Flexed(1, page))
 		if r.panel != "" {
 			l = append(l, line, side(360, func(gtx C) D {
 				t, ws := u.panel(r.panel)
@@ -946,7 +955,7 @@ func (r *reader) layout(gtx C) {
 	}
 	top = append(top, layout.Rigid(u.hr()), layout.Rigid(r.foot))
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx, top...)
-	u.fullTop(gtx, u.menuBar(), r.bar)
+	u.fullTop(gtx, topRead)
 }
 
 func (r *reader) bar(gtx C) D {
