@@ -48,6 +48,7 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Choose a voice for each character. The app guesses who is speaking, so it is sometimes wrong. You can correct any line.
 
 ### Be a Writer
+- The blue button at the top right of the library opens it.
 - Your own novels, in their own library, marked as Writing, Idea, On hold, Finished or Dropped.
 - A clean page with bold, italics, headings, quotes, scene breaks, footnotes, pictures, find and replace, word counts and a daily goal.
 - Each novel has a **contents page** with its cover, word counts and chapters. Open, add, rename and delete chapters there, and drag them into another order. Exported books get a contents page too.

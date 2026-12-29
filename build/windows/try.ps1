@@ -11,6 +11,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public struct Pt { public int X, Y; }
+public struct Box { public int L; public int T; public int R; public int B; }
 public class Win {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
@@ -19,6 +20,7 @@ public class Win {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref Pt p);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out Box b);
 }
 '@
 function Shot($name) {
@@ -93,7 +95,8 @@ $i = Get-ChildItem $env:TEZ_DATA -Recurse -Filter web.json | Get-Content -Raw | 
 if ($i.chapters.Count -ne 35) { throw "after new chapters came out there are $($i.chapters.Count), not 35" }
 Stop-Process $site
 
-Click 54 124
+$b = New-Object Box; [Win]::GetClientRect($main, [ref]$b) | Out-Null
+Shot '13-library'; Click ($b.R - 70) 62 # the blue button at the top right
 [System.Windows.Forms.SendKeys]::SendWait('The Salt Road{ENTER}'); Start-Sleep 2
 foreach ($k in '"Eleven," she said.', '{ENTER}', '^{i}', 'Nobody', '^{i}', ' answered.') { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 200 }; Start-Sleep 2; Shot '6-writer'
 Click 85 57; Start-Sleep 1; Shot '7-contents'

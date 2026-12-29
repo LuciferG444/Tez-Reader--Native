@@ -18,6 +18,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget"
 )
 
@@ -612,10 +613,17 @@ func (e *wedit) goTo(p int) {
 
 /* ---------- drawing ---------- */
 
-func (e *wedit) layout(gtx C, set typeset, paper color.NRGBA, head, tail func(gtx C, left, w int) int) D {
+// sheetTop is the room above the sheet of paper on the desk.
+const sheetTop unit.Dp = 22
+
+// layout draws the page. With a side it is a sheet with that much room beside
+// the text, lying on the desk. Without, the paper fills the space.
+func (e *wedit) layout(gtx C, set typeset, side int, head, tail func(gtx C, left, w int) int) D {
 	size := gtx.Constraints.Max
 	e.view = size
-	fill(gtx.Ops, paper, size)
+	if side == 0 {
+		fill(gtx.Ops, e.u.p.paper, size)
+	}
 	area := clip.Rect{Max: size}.Push(gtx.Ops)
 	defer area.Pop()
 	event.Op(gtx.Ops, &e.tag)
@@ -640,6 +648,7 @@ func (e *wedit) layout(gtx C, set typeset, paper color.NRGBA, head, tail func(gt
 			}
 		}
 	}
+	text := op.Record(gtx.Ops)
 	e.u.list(&e.list).Layout(gtx, n, func(gtx C, i int) D {
 		gtx.Constraints = layout.Constraints{Min: image.Pt(size.X, 0), Max: image.Pt(size.X, 1<<20)}
 		var h int
@@ -654,6 +663,19 @@ func (e *wedit) layout(gtx C, set typeset, paper color.NRGBA, head, tail func(gt
 		e.heights[i] = h
 		return D{Size: image.Pt(size.X, h)}
 	})
+	page := text.Stop()
+	if side > 0 {
+		// The sheet begins below the top of the page and has no visible end.
+		r := gtx.Dp(10)
+		top := -r
+		if p := e.list.Position; p.First == 0 {
+			top = max(top, gtx.Dp(sheetTop)-p.Offset)
+		}
+		t := op.Offset(image.Pt(left-side, top)).Push(gtx.Ops)
+		box(e.u.p.paper, e.u.p.line, 10, func(C) D { return D{Size: image.Pt(set.Width+2*side, size.Y-top+r)} })(gtx)
+		t.Pop()
+	}
+	page.Add(gtx.Ops)
 	e.vis = e.vis[:0]
 	y := -e.list.Position.Offset
 	for i := e.list.Position.First; i < min(n, e.list.Position.First+max(1, e.list.Position.Count)); i++ {

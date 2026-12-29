@@ -317,7 +317,7 @@ func (u *ui) views() W {
 		}
 		return u.btn("view/"+v.kind+v.v, t, c, func() { u.lib.view = v; delete(u.lists, "shelf") })
 	}
-	l := []W{pad(14, 13, 8, 13, u.text("Tez Reader", T{size: 17, bold: true})), row(view{"all", ""}, "All novels"), u.btn("writer", "Be a Writer", B{look: rowB}, u.openWriter), pad(10, 0, 4, 0, u.hr())}
+	l := []W{pad(14, 13, 8, 13, u.text("Tez Reader", T{size: 17, bold: true})), row(view{"all", ""}, "All novels"), pad(10, 0, 4, 0, u.hr())}
 	for _, s := range statuses {
 		l = append(l, row(view{"status", s.v}, s.t))
 	}
@@ -329,13 +329,20 @@ func (u *ui) views() W {
 	return u.scroll("views", 0, l...)
 }
 
+// writerBtn opens Be a Writer. It has the blue of that room.
+func (u *ui) writerBtn() W {
+	p := desks[u.set.Theme]
+	return u.btn("writer", "Be a Writer", B{look: mainB, hue: &p}, u.openWriter)
+}
+
 func (u *ui) shelfView() W {
 	return func(gtx C) D {
 		if u.lib.ready && len(u.lib.books) == 0 {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			return layout.Center.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min = image.Point{}
-				return wide(430, stack(14, u.h2("Open your first novel"), u.text("Choose an EPUB, PDF or ZIP file, or drop one anywhere in this window. Your original file is never changed.", T{}), flow(8, u.btn("first", "Open book", B{look: mainB}, u.pickBook), u.btn("link", "Novel from a link", B{}, func() { u.linkBox("") }))))(gtx)
+				return wide(430, stack(14, u.h2("Open your first novel"), u.text("Choose an EPUB, PDF or ZIP file, or drop one anywhere in this window. Your original file is never changed.", T{}), flow(8, u.btn("first", "Open book", B{look: mainB}, u.pickBook), u.btn("link", "Novel from a link", B{}, func() { u.linkBox("") })),
+					pad(16, 0, 0, 0, u.hr()), u.text("Or write a novel of your own.", T{}), flow(8, u.writerBtn())))(gtx)
 			})
 		}
 		q := strings.ToLower(strings.TrimSpace(u.value("shelf/q")))
@@ -361,7 +368,9 @@ func (u *ui) shelfView() W {
 			}))
 		}
 		return layout.Inset{Top: 14, Left: 20, Right: 6}.Layout(gtx, func(gtx C) D {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(flow(8, tools...)), layout.Rigid(layout.Spacer{Height: 14}.Layout), layout.Flexed(1, func(gtx C) D {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(pad(0, 14, 0, 0, func(gtx C) D {
+				return layout.Flex{}.Layout(gtx, layout.Flexed(1, flow(8, tools...)), layout.Rigid(layout.Spacer{Width: 12}.Layout), layout.Rigid(u.writerBtn()))
+			})), layout.Rigid(layout.Spacer{Height: 14}.Layout), layout.Flexed(1, func(gtx C) D {
 				if len(list) == 0 {
 					s := "No novels here yet."
 					switch {

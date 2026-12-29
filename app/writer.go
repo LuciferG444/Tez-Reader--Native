@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"hash/fnv"
 	"image"
 	"image/color"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
@@ -78,6 +80,7 @@ func (u *ui) openWriter() {
 	u.menu = nil
 	u.set.Room = "writer"
 	u.save()
+	u.theme()
 	u.w.goHome()
 }
 
@@ -89,6 +92,7 @@ func (u *ui) leaveWriter() {
 	u.w = nil
 	u.set.Room = ""
 	u.save()
+	u.theme()
 }
 
 /* ---------- the engine ---------- */
@@ -479,9 +483,6 @@ func (w *writer) layout(gtx C) {
 	if u.full {
 		l = append(l, layout.Rigid(func(gtx C) D {
 			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(topWrite))
-			if w.e != nil {
-				fill(gtx.Ops, u.p.paper, size)
-			}
 			return D{Size: size}
 		}))
 	}
@@ -555,7 +556,15 @@ func (w *writer) homeView(gtx C) D {
 		return D{Size: gtx.Constraints.Max}
 	}
 	start := func() { w.create(u.value("w/new")) }
-	head := pad(26, 0, 6, 0, ends(u.text("My novels", T{size: 26, bold: true}), u.btn("w/lib", "Go to reading", B{}, u.home), func() W {
+	var sum W
+	if len(w.list) > 0 {
+		words := 0
+		for _, n := range w.list {
+			words += n.Words()
+		}
+		sum = u.text(plural(len(w.list), "novel")+"  ·  "+plural(words, "word"), T{color: u.p.dim})
+	}
+	head := pad(34, 0, 10, 0, ends(stack(4, u.text("My novels", T{size: 32, bold: true, serif: true}), sum), u.btn("w/lib", "Go to reading", B{}, u.home), func() W {
 		if len(w.list) == 0 {
 			return nil
 		}
@@ -568,8 +577,8 @@ func (w *writer) homeView(gtx C) D {
 		})
 	}()))
 	if len(w.list) == 0 {
-		return w.column(gtx, "w/home", head, pad(40, 0, 0, 0, wide(520, stack(14, u.h2("What is your novel called?"), u.note("You can change the title at any time. Your writing is saved on this computer as you type."),
-			u.field("w/new", F{hint: "Title, or a working title", enter: start}), flow(8, u.btn("wn/ok", "Start writing", B{look: mainB}, start))))))
+		return w.column(gtx, "w/home", head, pad(24, 0, 0, 0, wide(620, box(u.p.paper, u.p.line, 12, pad(30, 32, 32, 32, stack(16, u.text("What is your novel called?", T{size: 23, bold: true, serif: true}), u.text("You can change the title at any time. Your writing is saved on this computer as you type.", T{color: u.p.dim}),
+			u.field("w/new", F{hint: "Title, or a working title", enter: start}), flow(8, u.btn("wn/ok", "Start writing", B{look: mainB}, start))))))))
 	}
 	l := []W{head}
 	for _, s := range writing {
@@ -579,7 +588,7 @@ func (w *writer) homeView(gtx C) D {
 				continue
 			}
 			if first {
-				l = append(l, pad(18, 0, 6, 0, u.text(s.t, T{size: 13, bold: true, color: u.p.dim})))
+				l = append(l, pad(22, 0, 8, 2, u.text(s.t, T{size: 14, bold: true, color: u.p.accent})))
 				first = false
 			}
 			l = append(l, w.novelRow(n))
@@ -588,6 +597,15 @@ func (w *writer) homeView(gtx C) D {
 	return w.column(gtx, "w/home", append(l, pad(20, 0, 30, 0, flow(8, u.btn("w/folder", "Open the folder My Writing", B{look: linkB}, func() {
 		bg(u, func() (none, error) { return post[none](u.h, "/api/w/show", obj{}) }, nil)
 	}))))...)
+}
+
+// cloth has the colors of covers without a picture.
+var cloth = []color.NRGBA{rgb(0x24407f), rgb(0x7a2436), rgb(0x2b5a55), rgb(0x5a3d73), rgb(0x7d5426), rgb(0x3c4658)}
+
+func sum32(s string) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(s))
+	return h.Sum32()
 }
 
 func (w *writer) coverOf(n *write.Novel, width unit.Dp) W {
@@ -601,15 +619,17 @@ func (w *writer) coverOf(n *write.Novel, width unit.Dp) W {
 				return D{Size: s}
 			}
 		}
-		fill(gtx.Ops, u.p.tint, s)
+		// A plain cloth cover with the title on it.
+		fill(gtx.Ops, cloth[int(sum32(n.ID))%len(cloth)], s)
+		fill(gtx.Ops, color.NRGBA{A: 46}, image.Pt(s.X/16, s.Y))
 		gtx.Constraints = layout.Exact(s)
 		layout.Center.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min = image.Point{}
-			sz := unit.Sp(9)
+			sz, in := unit.Sp(10), unit.Dp(8)
 			if width > 100 {
-				sz = 16
+				sz, in = 19, 16
 			}
-			return pad(6, 6, 6, 6, u.text(n.Title, T{size: sz, bold: true, color: u.p.accent, lines: 5, align: 2}))(gtx)
+			return pad(in, in-2, in, in, u.text(n.Title, T{size: sz, bold: true, serif: true, color: rgb(0xf6f1e4), lines: 5, align: 2}))(gtx)
 		})
 		return D{Size: s}
 	}
@@ -617,17 +637,21 @@ func (w *writer) coverOf(n *write.Novel, width unit.Dp) W {
 
 func (w *writer) novelRow(n write.Novel) W {
 	u := w.u
-	stats := fmt.Sprintf("%s, %s, last changed %s", plural(len(live(&n)), "chapter"), plural(n.Words(), "word"), ago(n.Edited))
-	return pad(4, 0, 4, 0, box(u.p.paper, u.p.line, 8, func(gtx C) D {
+	stats := fmt.Sprintf("%s  ·  %s  ·  changed %s", plural(len(live(&n)), "chapter"), plural(n.Words(), "word"), ago(n.Edited))
+	edge := u.p.line
+	if at(u.clicks, "w/open/"+n.ID).Hovered() {
+		edge = u.p.accent
+	}
+	return pad(0, 0, 12, 0, box(u.p.paper, edge, 12, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, u.card("w/open/"+n.ID, func() { w.open(n.ID) }, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(pad(3, 14, 3, 3, w.coverOf(&n, 52))), layout.Flexed(1, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, u.tap("w/open/"+n.ID, func() { w.open(n.ID) }, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(pad(14, 20, 14, 16, w.coverOf(&n, 64))), layout.Flexed(1, func(gtx C) D {
 				gtx.Constraints.Min.Y = 0
 				var about W
 				if n.About != "" {
-					about = u.text(n.About, T{size: 13, lines: 2})
+					about = u.text(n.About, T{lines: 2})
 				}
-				return stack(4, u.text(n.Title, T{size: 16, bold: true, lines: 2}), about, u.note(stats))(gtx)
+				return stack(6, u.text(n.Title, T{size: 20, bold: true, lines: 2, serif: true}), about, u.note(stats))(gtx)
 			}))
 		})), layout.Rigid(pad(0, 12, 0, 12, u.btn("w/menu/"+n.ID, "More", B{look: quiet, icon: u.dots()}, func() {
 			var l []entry
@@ -680,8 +704,8 @@ func (w *writer) contentsView(gtx C) D {
 			status = s.t
 		}
 	}
-	info := stack(7, u.text(n.Title, T{size: 26, bold: true}), by, u.note(fmt.Sprintf("%s  ·  %s, %s  ·  last changed %s", status, plural(len(l), "chapter"), plural(n.Words(), "word"), ago(n.Edited))), about,
-		pad(8, 0, 0, 0, flow(8, u.btn("wc/go", goOn, B{look: mainB}, func() {
+	info := stack(8, u.text(n.Title, T{size: 30, bold: true, serif: true}), by, u.note(fmt.Sprintf("%s  ·  %s  ·  %s  ·  changed %s", status, plural(len(l), "chapter"), plural(n.Words(), "word"), ago(n.Edited))), about,
+		pad(12, 0, 0, 0, flow(10, u.btn("wc/go", goOn, B{look: mainB}, func() {
 			if last == "" {
 				w.add("")
 			} else {
@@ -689,9 +713,9 @@ func (w *writer) contentsView(gtx C) D {
 			}
 		}), u.btn("wc/details", "Details…", B{}, w.details), u.btn("wc/cover", "Cover…", B{}, func() { u.coverBox(n.ID) }), u.btn("wc/export", "Export as EPUB…", B{}, w.export))))
 	ws := []W{
-		pad(16, 0, 10, 0, flow(8, u.btn("wc/back", "‹ My novels", B{look: quiet}, w.goHome))),
-		func(gtx C) D {
-			return layout.Flex{}.Layout(gtx, layout.Rigid(func(gtx C) D {
+		pad(18, 0, 10, 0, flow(8, u.btn("wc/back", "‹ My novels", B{look: quiet}, w.goHome))),
+		box(u.p.paper, u.p.line, 12, pad(24, 28, 24, 24, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(func(gtx C) D {
 				c := at(u.clicks, "wc/pic")
 				for c.Clicked(gtx) {
 					u.later(func() { u.coverBox(n.ID) })
@@ -700,13 +724,15 @@ func (w *writer) contentsView(gtx C) D {
 					pointer.CursorPointer.Add(gtx.Ops)
 					return w.coverOf(n, 150)(gtx)
 				})
-			}), layout.Rigid(layout.Spacer{Width: 26}.Layout), layout.Flexed(1, func(gtx C) D { gtx.Constraints.Min.Y = 0; return info(gtx) }))
-		},
-		pad(30, 0, 8, 0, ends(u.text("Table of contents", T{size: 18, bold: true}), u.btn("wc/new", "New chapter", B{}, func() { w.add("") }))),
-		u.hr(),
+			}), layout.Rigid(layout.Spacer{Width: 30}.Layout), layout.Flexed(1, func(gtx C) D { gtx.Constraints.Min.Y = 0; return info(gtx) }))
+		})),
+		pad(34, 0, 12, 2, ends(u.text("Table of contents", T{size: 22, bold: true, serif: true}), u.btn("wc/new", "New chapter", B{}, func() { w.add("") }))),
 	}
 	if len(l) == 0 {
-		ws = append(ws, pad(14, 0, 0, 0, u.note("No chapters yet.")))
+		ws = append(ws, box(u.p.paper, u.p.line, 12, pad(22, 24, 22, 24, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return u.text("No chapters yet. Start writing, or add a chapter.", T{color: u.p.dim})(gtx)
+		})))
 	}
 	for i, c := range l {
 		ws = append(ws, w.row(c, i, len(l), false))
@@ -749,9 +775,9 @@ func (w *writer) row(c write.Chapter, i, n int, small bool) W {
 	u := w.u
 	id := c.ID
 	return func(gtx C) D {
-		h := gtx.Dp(44)
+		h := gtx.Dp(54)
 		if small {
-			h = gtx.Dp(36)
+			h = gtx.Dp(40)
 		}
 		k := id
 		if small {
@@ -804,17 +830,40 @@ func (w *writer) row(c write.Chapter, i, n int, small bool) W {
 				s.down, w.grab = false, ""
 			}
 		}
+		// In the table of contents the rows make one card together. In the list
+		// beside the page each has its own shape.
+		shape := func(c color.NRGBA) { round(gtx.Ops, c, image.Pt(size.X, h-gtx.Dp(2)), gtx.Dp(8)) }
+		if !small {
+			r, one := gtx.Dp(12), max(1, gtx.Dp(1))
+			part := func(c color.NRGBA, in image.Rectangle, r int) {
+				x := clip.RRect{Rect: in}
+				if i == 0 {
+					x.NW, x.NE = r, r
+				}
+				if i == n-1 {
+					x.SW, x.SE = r, r
+				}
+				paint.FillShape(gtx.Ops, c, x.Op(gtx.Ops))
+			}
+			in := image.Rect(one, 0, size.X-one, h-one)
+			if i == 0 {
+				in.Min.Y = one
+			}
+			part(u.p.line, image.Rectangle{Max: size}, r)
+			part(u.p.paper, in, r-one)
+			shape = func(c color.NRGBA) { part(c, in, r-one) }
+		}
 		area := clip.Rect{Max: size}.Push(gtx.Ops)
 		on := small && id == w.ch
 		fg := u.p.ink
 		switch {
 		case w.grab == id:
-			fill(gtx.Ops, alpha(u.p.accent, 50), size)
+			shape(alpha(u.p.accent, 50))
 		case on:
-			fill(gtx.Ops, u.p.tint, size)
+			shape(u.p.tint)
 			fg = u.p.accent
 		case s.hover && w.grab == "":
-			fill(gtx.Ops, alpha(u.p.dim, 26), size)
+			shape(alpha(u.p.accent, 18))
 		}
 		event.Op(gtx.Ops, &s.tag)
 		if w.grab == id {
@@ -834,7 +883,7 @@ func (w *writer) row(c write.Chapter, i, n int, small bool) W {
 		}
 		var num W
 		if !small {
-			num = fixed_(44, func(gtx C) D { gtx.Constraints.Min.Y = 0; return u.text(strconv.Itoa(i+1), T{color: u.p.dim})(gtx) })
+			num = fixed_(40, func(gtx C) D { gtx.Constraints.Min.Y = 0; return u.text(strconv.Itoa(i+1), T{color: u.p.dim})(gtx) })
 		}
 		cs := []layout.FlexChild{}
 		if num != nil {
@@ -842,7 +891,11 @@ func (w *writer) row(c write.Chapter, i, n int, small bool) W {
 		}
 		cs = append(cs, layout.Flexed(1, func(gtx C) D {
 			gtx.Constraints.Min.Y = 0
-			return u.text(w.name(id), T{bold: on, color: fg, lines: 1})(gtx)
+			t := T{bold: on, color: fg, lines: 1}
+			if !small {
+				t.size, t.serif = 17, true
+			}
+			return u.text(w.name(id), t)(gtx)
 		}),
 			layout.Rigid(pad(0, 4, 0, 10, func(gtx C) D {
 				gtx.Constraints.Min = image.Point{}
@@ -852,14 +905,19 @@ func (w *writer) row(c write.Chapter, i, n int, small bool) W {
 				gtx.Constraints.Min = image.Point{}
 				return u.btn("w/dots/"+k, "Rename, move or delete", B{look: quiet, icon: u.dots()}, func() { u.open(w.chapterMenu(id)) })(gtx)
 			}))
-		pad(0, 4, 0, 12, func(gtx C) D {
+		left, right := unit.Dp(20), unit.Dp(10)
+		if small {
+			left, right = 12, 2
+			gtx.Constraints = layout.Exact(size.Sub(image.Pt(0, gtx.Dp(2))))
+		} else if id == w.n.Last && n > 1 {
+			cs = slices.Insert(cs, len(cs)-2, layout.Rigid(func(gtx C) D {
+				gtx.Constraints.Min = image.Point{}
+				return box(u.p.tint, color.NRGBA{}, 10, pad(2, 9, 2, 9, u.text("You were here", T{size: 12, color: u.p.accent, lines: 1})))(gtx)
+			}))
+		}
+		pad(0, right, 0, left, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, cs...)
 		})(gtx)
-		if !small {
-			t := op.Offset(image.Pt(0, h-1)).Push(gtx.Ops)
-			fill(gtx.Ops, u.p.line, image.Pt(size.X, 1))
-			t.Pop()
-		}
 		area.Pop()
 		if w.grab != "" && (w.grabTo == i || w.grabTo == i+1 && i == n-1) {
 			y := -gtx.Dp(1)
@@ -939,7 +997,7 @@ func (w *writer) desk(gtx C) D {
 	side := func(x unit.Dp, v W) layout.FlexChild {
 		return layout.Rigid(func(gtx C) D {
 			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(x), gtx.Constraints.Max.Y))
-			fill(gtx.Ops, u.p.paper, gtx.Constraints.Max)
+			fill(gtx.Ops, u.p.bg, gtx.Constraints.Max)
 			v(gtx)
 			return D{Size: gtx.Constraints.Max}
 		})
@@ -952,13 +1010,13 @@ func (w *writer) desk(gtx C) D {
 		var c []layout.FlexChild
 		room := gtx.Constraints.Max.X
 		if !u.set.NoList && (room > gtx.Dp(900) || w.panel == "" && room > gtx.Dp(600)) {
-			c = append(c, side(240, w.sideList), line)
+			c = append(c, side(256, w.sideList), line)
 		}
 		c = append(c, layout.Flexed(1, w.paper))
 		if w.panel != "" && w.e != nil {
-			c = append(c, line, side(350, func(gtx C) D {
+			c = append(c, line, side(372, func(gtx C) D {
 				t, ws := w.panelBody()
-				return pad(14, 4, 10, 16, u.scroll("w/panel/"+w.panel, 12, append([]W{ends(u.h2(t), u.btn("wp/x", "Close", B{look: quiet, icon: u.cross()}, func() { w.toggle(w.panel) }))}, ws...)...))(gtx)
+				return pad(16, 6, 10, 20, u.scroll("w/panel/"+w.panel, 16, append([]W{ends(u.text(t, T{size: 21, bold: true, serif: true}), u.btn("wp/x", "Close", B{look: quiet, icon: u.cross()}, func() { w.toggle(w.panel) }))}, ws...)...))(gtx)
 			}))
 		}
 		return layout.Flex{}.Layout(gtx, c...)
@@ -968,7 +1026,6 @@ func (w *writer) desk(gtx C) D {
 
 func (w *writer) bar(gtx C) D {
 	u := w.u
-	fill(gtx.Ops, u.p.paper, image.Pt(gtx.Constraints.Max.X, gtx.Dp(44)))
 	var tabs []W
 	if gtx.Constraints.Max.X < gtx.Dp(940) {
 		tabs = append(tabs, u.btn("wb/more", "More", B{look: quiet, icon: u.dots()}, func() {
@@ -983,16 +1040,22 @@ func (w *writer) bar(gtx C) D {
 			tabs = append(tabs, u.btn("wb/"+t.v, t.t, B{look: quiet, on: w.panel == t.v}, func() { w.toggle(t.v) }))
 		}
 	}
-	return pad(5, 8, 5, 8, func(gtx C) D {
+	rec := op.Record(gtx.Ops)
+	d := pad(8, 12, 8, 12, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(u.btn("wb/back", "‹ Table of contents", B{look: quiet}, w.contents)),
+			layout.Rigid(layout.Spacer{Width: 6}.Layout),
 			layout.Rigid(u.btn("wb/list", "Chapters", B{look: quiet, on: !u.set.NoList}, func() { u.set.NoList = !u.set.NoList; u.save(); w.focus() })),
 			layout.Flexed(1, pad(0, 10, 0, 10, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return u.text(w.n.Title, T{color: u.p.dim, lines: 1, align: 2})(gtx)
+				return u.text(w.n.Title, T{size: 15, serif: true, color: u.p.dim, lines: 1, align: 2})(gtx)
 			})),
-			layout.Rigid(flow(2, tabs...)))
+			layout.Rigid(flow(4, tabs...)))
 	})(gtx)
+	c := rec.Stop()
+	fill(gtx.Ops, u.p.paper, d.Size)
+	c.Add(gtx.Ops)
+	return d
 }
 
 func (w *writer) focus() {
@@ -1042,23 +1105,28 @@ func (w *writer) tools(gtx C) D {
 		return u.btn("wt/"+name, label, c, func() { e.focus(); d.toggle(bit); e.blink = time.Now() })
 	}
 	sep := func(gtx C) D {
-		t := op.Offset(image.Pt(gtx.Dp(3), 0)).Push(gtx.Ops)
-		fill(gtx.Ops, u.p.line, image.Pt(1, gtx.Dp(20)))
+		t := op.Offset(image.Pt(gtx.Dp(8), 0)).Push(gtx.Ops)
+		fill(gtx.Ops, u.p.line, image.Pt(max(1, gtx.Dp(1)), gtx.Dp(20)))
 		t.Pop()
-		return D{Size: image.Pt(gtx.Dp(7), gtx.Dp(20))}
+		return D{Size: image.Pt(gtx.Dp(17), gtx.Dp(20))}
 	}
 	p := d.ps[d.b.p]
-	fill(gtx.Ops, u.p.paper, image.Pt(gtx.Constraints.Max.X, 1<<20))
 	rec := op.Record(gtx.Ops)
-	r := pad(2, 8, 2, 8, flow(1, b("undo", "Undo", false, len(d.undo) == 0, e.undo), b("redo", "Redo", false, len(d.redo) == 0, e.redo), sep,
+	in := gtx
+	in.Constraints.Min = image.Point{}
+	r := pad(5, 12, 5, 12, flow(2, b("undo", "Undo", false, len(d.undo) == 0, e.undo), b("redo", "Redo", false, len(d.redo) == 0, e.redo), sep,
 		style("b", "Bold", T{bold: true}, bold), style("i", "Italic", T{italic: true}, ital), style("u", "Underline", T{}, under), style("s", "Strikethrough", T{}, strike), sep,
 		b("h", "Heading", p.tag == "h2", false, func() { d.block("h2") }), b("q", "Quote", p.tag == "blockquote", false, func() { d.block("blockquote") }), b("c", "Center", p.center, p.tag != "p", d.centered),
 		b("hr", "Scene break", false, false, func() { d.after(&wpara{tag: "hr"}) }), sep,
 		b("fn", "Footnote", false, p.solid(), func() { w.footnote(-1, 0) }), b("pic", "Picture", false, false, func() { w.openPanel("pics") }), sep,
-		b("find", "Find", w.find, false, w.openFind), b("old", "Earlier versions", false, false, w.versions), b("copy", "Copy chapter", false, false, w.copyChapter), b("look", "Aa", false, false, w.lookBox)))(gtx)
+		b("find", "Find", w.find, false, w.openFind), b("look", "Aa", false, false, w.lookBox),
+		u.btn("wt/more", "More tools", B{look: quiet, icon: u.dots()}, func() {
+			u.open([]entry{{label: "Earlier versions…", do: w.versions}, {label: "Copy chapter", do: w.copyChapter}})
+		})))(in)
 	c := rec.Stop()
 	defer clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, r.Size.Y)}.Push(gtx.Ops).Pop()
 	fill(gtx.Ops, u.p.paper, image.Pt(gtx.Constraints.Max.X, r.Size.Y))
+	defer op.Offset(image.Pt((gtx.Constraints.Max.X-r.Size.X)/2, 0)).Push(gtx.Ops).Pop()
 	c.Add(gtx.Ops)
 	return D{Size: image.Pt(gtx.Constraints.Max.X, r.Size.Y)}
 }
@@ -1066,11 +1134,11 @@ func (w *writer) tools(gtx C) D {
 func (w *writer) sideList(gtx C) D {
 	u := w.u
 	l := live(w.n)
-	ws := []W{pad(8, 0, 0, 0, func(C) D { return D{} })}
+	ws := []W{pad(18, 10, 10, 20, u.text(plural(len(l), "chapter"), T{size: 13, bold: true, color: u.p.dim}))}
 	for i, c := range l {
-		ws = append(ws, w.row(c, i, len(l), true))
+		ws = append(ws, pad(0, 10, 0, 8, w.row(c, i, len(l), true)))
 	}
-	ws = append(ws, pad(8, 12, 0, 12, flow(8, u.btn("w/addch", "New chapter", B{small: true}, func() { w.add("") }))))
+	ws = append(ws, pad(12, 12, 0, 18, flow(8, u.btn("w/addch", "New chapter", B{small: true}, func() { w.add("") }))))
 	return u.scroll("w/list", 0, append(ws, w.deleted()...)...)(gtx)
 }
 
@@ -1079,15 +1147,25 @@ func (w *writer) paper(gtx C) D {
 	if e == nil {
 		return D{Size: gtx.Constraints.Max}
 	}
-	width := max(gtx.Dp(120), min(gtx.Dp(unit.Dp(u.set.WWidth*16)), gtx.Constraints.Max.X-2*gtx.Dp(38)))
+	// A sheet lies on the desk when there is room for one.
+	room, side, edge := gtx.Constraints.Max.X, gtx.Dp(60), gtx.Dp(16)
+	width := gtx.Dp(unit.Dp(u.set.WWidth * 16))
+	switch {
+	case room < gtx.Dp(480):
+		side, width = 0, min(width, room-2*gtx.Dp(38))
+	case room < width+2*(side+edge):
+		side = max(gtx.Dp(36), (room-width)/2-edge)
+		width = min(width, room-2*(side+edge))
+	}
+	width = max(gtx.Dp(120), width)
 	set := typeset{Face: fontOf(u.set.Font), Size: float32(gtx.Sp(unit.Sp(u.set.WSize))), Lead: u.set.Lead, Width: width, Ink: u.p.ink, Link: u.p.accent, Cut: u.p.err, Edit: true}
 	w.mark()
-	return e.layout(gtx, set, u.p.paper, w.titleField, w.footnotes)
+	return e.layout(gtx, set, side, w.titleField, w.footnotes)
 }
 
 func (w *writer) titleField(gtx C, left, width int) int {
 	u := w.u
-	y := gtx.Dp(30)
+	y := gtx.Dp(sheetTop + 46)
 	defer op.Offset(image.Pt(left, y)).Push(gtx.Ops).Pop()
 	ed := at(u.eds, "w/title")
 	ed.SingleLine, ed.Submit = true, true
@@ -1136,7 +1214,7 @@ func (w *writer) titleField(gtx C, left, width int) int {
 	s.Color, s.HintColor, s.SelectionColor = u.p.ink, alpha(u.p.dim, 150), alpha(u.p.accent, 90)
 	gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Dp(200))}
 	pointer.CursorText.Add(gtx.Ops)
-	return y + s.Layout(gtx).Size.Y + gtx.Dp(18)
+	return y + s.Layout(gtx).Size.Y + gtx.Dp(24)
 }
 
 func (w *writer) footnotes(gtx C, left, width int) int {
@@ -1187,8 +1265,8 @@ func (w *writer) status(gtx C) D {
 	if n.Goal > 0 {
 		goal = flow(8, fixed_(80, u.progress(float32(today)/float32(n.Goal), 4)), u.text(fmt.Sprintf("%s of %s today", number(today), number(n.Goal)), dim))
 	}
-	fill(gtx.Ops, u.p.paper, image.Pt(gtx.Constraints.Max.X, gtx.Dp(32)))
-	return pad(3, 12, 3, 12, ends(u.text(saved, dim), pad(0, 10, 0, 0, u.text(plural(now, "word")+" in this chapter", dim)), pad(0, 10, 0, 0, u.text(plural(all, "word")+" in the novel", dim)), pad(0, 6, 0, 0, goal), u.btn("w/details", "Details", B{look: quiet, small: true}, w.details)))(gtx)
+	fill(gtx.Ops, u.p.paper, image.Pt(gtx.Constraints.Max.X, gtx.Dp(38)))
+	return pad(6, 14, 6, 16, ends(u.text(saved, dim), pad(0, 10, 0, 0, u.text(plural(now, "word")+" in this chapter", dim)), pad(0, 10, 0, 0, u.text(plural(all, "word")+" in the novel", dim)), pad(0, 6, 0, 0, goal), u.btn("w/details", "Details", B{look: quiet, small: true}, w.details)))(gtx)
 }
 
 /* ---------- tools ---------- */
@@ -1473,7 +1551,7 @@ func (w *writer) findBar(gtx C) D {
 		}))
 	}
 	m := op.Record(gtx.Ops)
-	d := pad(6, 10, 6, 10, flow(6, row...))(gtx)
+	d := pad(9, 14, 9, 14, flow(8, row...))(gtx)
 	c := m.Stop()
 	d.Size.X = gtx.Constraints.Max.X
 	fill(gtx.Ops, u.p.bg, d.Size)

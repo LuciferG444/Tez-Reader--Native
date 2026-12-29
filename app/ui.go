@@ -157,6 +157,9 @@ func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
 
 func (u *ui) theme() {
 	u.p = themes[u.set.Theme]
+	if u.w != nil {
+		u.p = desks[u.set.Theme]
+	}
 	u.th.Palette.Bg, u.th.Palette.Fg, u.th.Palette.ContrastBg, u.th.Palette.ContrastFg = u.p.paper, u.p.ink, u.p.accent, u.p.on
 	if u.r != nil {
 		u.r.reset()

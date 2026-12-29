@@ -47,6 +47,18 @@ var themes = map[string]palette{
 	"black": {rgb(0x000000), rgb(0x000000), rgb(0xb9bfbc), rgb(0x7d8682), rgb(0x262b29), rgb(0x6cc5ad), rgb(0x04110d), rgb(0x14211d), rgb(0x5a4b16), rgb(0xf2a39c), rgb(0xe9b949), true},
 }
 
+// desks are the colors of Be a Writer: a cool desk, white paper and a blue
+// pencil, so that writing feels like another room than reading.
+var desks = map[string]palette{
+	"light": {rgb(0xe9edf4), rgb(0xfdfdff), rgb(0x1b2234), rgb(0x586279), rgb(0xd0d7e4), rgb(0x2a4fc4), rgb(0xffffff), rgb(0xdfe6fa), rgb(0xffe08a), rgb(0xb9302a), rgb(0xb7791f), false},
+	"sepia": {rgb(0xe9dfca), rgb(0xf9f3e6), rgb(0x33291d), rgb(0x6f604a), rgb(0xd7caaf), rgb(0x2f4fae), rgb(0xffffff), rgb(0xdcdfe6), rgb(0xf3c969), rgb(0xa8321f), rgb(0xa8660f), false},
+	"gray":  {rgb(0x31353e), rgb(0x3c414c), rgb(0xe5e8f0), rgb(0xb0b7c6), rgb(0x545b6a), rgb(0xadbfff), rgb(0x0f1630), rgb(0x495372), rgb(0x80692a), rgb(0xff9f96), rgb(0xe9b949), true},
+	"dark":  {rgb(0x0f131c), rgb(0x181d29), rgb(0xd3d9e6), rgb(0x8f99ae), rgb(0x2c3447), rgb(0x93abff), rgb(0x0f1630), rgb(0x232d4c), rgb(0x6b5a1d), rgb(0xff9087), rgb(0xe9b949), true},
+	"black": {rgb(0x000000), rgb(0x0b0d13), rgb(0xb9c0cf), rgb(0x7f899e), rgb(0x232939), rgb(0x93abff), rgb(0x0f1630), rgb(0x192140), rgb(0x5a4b16), rgb(0xff9087), rgb(0xe9b949), true},
+}
+
+const bookFace = "Literata, Georgia, Nirmala UI, serif"
+
 const uiFace = "Segoe UI, Inter, Nirmala UI, sans-serif"
 
 // kit keeps the state of the controls by name, so that screens can be written
@@ -90,6 +102,7 @@ type T struct {
 	lines  int
 	align  text.Alignment
 	italic bool
+	serif  bool
 }
 
 func (k *kit) text(s string, t T) W {
@@ -101,6 +114,9 @@ func (k *kit) text(s string, t T) W {
 			t.color = k.p.ink
 		}
 		f := font.Font{Typeface: uiFace}
+		if t.serif {
+			f.Typeface = bookFace
+		}
 		if t.bold {
 			f.Weight = font.Bold
 		}
@@ -328,7 +344,8 @@ type B struct {
 	size  unit.Sp
 	icon  W
 	small bool
-	key   string // shortcut shown beside the label
+	key   string   // shortcut shown beside the label
+	hue   *palette // colors of its own for a main button
 }
 
 func (k *kit) btn(name, label string, b B, do func()) W {
@@ -348,6 +365,9 @@ func (k *kit) btn(name, label string, b B, do func()) W {
 		switch b.look {
 		case mainB:
 			fg, bg, line = k.p.on, k.p.accent, color.NRGBA{}
+			if b.hue != nil {
+				fg, bg = b.hue.on, b.hue.accent
+			}
 			if over {
 				bg = mix(bg, k.p.ink, 40)
 			}

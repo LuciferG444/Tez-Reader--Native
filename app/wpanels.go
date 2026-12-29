@@ -121,6 +121,36 @@ func (w *writer) panelBody() (string, []W) {
 	return "AI editor", w.aiPanel()
 }
 
+// slab is a card in a panel that can be clicked.
+func (w *writer) slab(name string, do func(), in W) W {
+	u := w.u
+	edge := u.p.line
+	if at(u.clicks, name).Hovered() {
+		edge = u.p.accent
+	}
+	return box(u.p.paper, edge, 10, u.tap(name, do, pad(10, 12, 10, 12, in)))
+}
+
+// initial stands for a character without a picture.
+func (w *writer) initial(s string) W {
+	return func(gtx C) D {
+		size := image.Pt(gtx.Dp(40), gtx.Dp(40))
+		round(gtx.Ops, w.u.p.tint, size, size.X/2)
+		gtx.Constraints = layout.Exact(size)
+		return layout.Center.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min = image.Point{}
+			return w.u.text(s, T{size: 18, serif: true, bold: true, color: w.u.p.accent})(gtx)
+		})
+	}
+}
+
+func orNone(w W) W {
+	if w == nil {
+		return func(C) D { return D{} }
+	}
+	return w
+}
+
 /* ---------- characters ---------- */
 
 var personFields = []struct {
@@ -213,7 +243,13 @@ func (w *writer) peoplePanel() (string, []W) {
 					break
 				}
 			}
-			l = append(l, u.card("wc/open/"+c.ID, func() { w.showPerson(c) }, u.text(c.Name, T{bold: true, lines: 1}), sub))
+			l = append(l, w.slab("wc/open/"+c.ID, func() { w.showPerson(c) }, func(gtx C) D {
+				first := []rune(strings.ToUpper(c.Name) + "?")[0]
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(w.initial(string(first))), layout.Rigid(layout.Spacer{Width: 12}.Layout), layout.Flexed(1, func(gtx C) D {
+					gtx.Constraints.Min.Y = 0
+					return stack(2, u.text(c.Name, T{size: 16, bold: true, serif: true, lines: 1}), sub)(gtx)
+				}))
+			}))
 		}
 		if len(w.n.Characters) == 0 {
 			l = append(l, u.note("Keep a page for everyone in your novel: how they look, what they want, what they hide. You can also select a name in the text, right-click it and choose Character."))
@@ -251,7 +287,7 @@ func (w *writer) peoplePanel() (string, []W) {
 		}
 		name := s.who.Name
 		for _, h := range s.hits {
-			l = append(l, u.card("wc/hit/"+h.Ch, func() {
+			l = append(l, w.slab("wc/hit/"+h.Ch, func() {
 				if h.Ch != w.ch {
 					w.chapter(h.Ch)
 				}
@@ -259,7 +295,7 @@ func (w *writer) peoplePanel() (string, []W) {
 					w.e.d.set(pos{f[0].p, f[0].a}, pos{f[0].p, f[0].b})
 					w.e.show = 4
 				}
-			}, u.text(short(w.name(h.Ch), 30)+", "+plural(h.N, "time"), T{size: 12, bold: true, color: u.p.dim}), u.text(h.Text, T{size: 13, lines: 2})))
+			}, stack(4, u.text(short(w.name(h.Ch), 30)+", "+plural(h.N, "time"), T{size: 12, bold: true, color: u.p.dim}), u.text(h.Text, T{lines: 2, serif: true}))))
 		}
 	}
 	return "Character", l
@@ -291,10 +327,10 @@ func (w *writer) notesPanel() []W {
 				})
 			})
 		}
-		l = append(l, pad(4, 0, 6, 0, stack(6, u.field("wnote/t/"+id, F{hint: "Title", change: save}), u.field("wnote/x/"+id, F{tall: 110, change: save}),
+		l = append(l, box(u.p.paper, u.p.line, 10, pad(12, 12, 10, 12, stack(8, u.field("wnote/t/"+id, F{hint: "Title", change: save}), u.field("wnote/x/"+id, F{tall: 110, change: save}),
 			flow(8, u.btn("wnote/rm/"+id, "Delete", B{look: linkB}, func() {
 				u.confirm("Delete this note?", short(n.Title+" "+n.Text, 160), "Delete", func() { w.do("note/delete", obj{"id": id}) })
-			})))))
+			}))))))
 	}
 	return l
 }
@@ -321,6 +357,7 @@ func (w *writer) namesPanel() []W {
 		l = append(l, u.seg("wn/sex", []opt{{"any", "Any"}, {"f", "Female"}, {"m", "Male"}}, s.sex, func(v string) { s.sex = v; w.roll() }))
 	}
 	l = append(l, flow(8, u.btn("wn/more", "More names", B{look: mainB}, w.roll)))
+	var ideas []W
 	for i, n := range s.names {
 		var note, make W
 		if n.Note != "" {
@@ -330,7 +367,10 @@ func (w *writer) namesPanel() []W {
 		if person || n.Note != "" {
 			make = u.btn("wn/who/"+k, "Character", B{look: linkB}, func() { w.person(n.Name) })
 		}
-		l = append(l, ends(stack(1, u.text(n.Name, T{}), note), u.btn("wn/in/"+k, "Insert", B{look: linkB}, func() { w.e.d.insert(n.Name, ""); w.e.did(); w.focus() }), make))
+		ideas = append(ideas, pad(9, 0, 9, 0, ends(stack(1, u.text(n.Name, T{size: 16, serif: true}), note), u.btn("wn/in/"+k, "Insert", B{look: linkB}, func() { w.e.d.insert(n.Name, ""); w.e.did(); w.focus() }), pad(0, 0, 0, 6, orNone(make)))), u.hr())
+	}
+	if len(ideas) > 0 {
+		l = append(l, box(u.p.paper, u.p.line, 10, pad(3, 14, 3, 14, stack(0, ideas[:len(ideas)-1]...))))
 	}
 	label := "Ask AI"
 	if s.asking {
@@ -679,7 +719,7 @@ func (w *writer) aiPanel() []W {
 		l = append(l, u.note("It read the text and would not change anything."))
 	}
 	if s.rev.Feedback != "" {
-		l = append(l, u.h3("Feedback"), u.text(s.rev.Feedback, T{}), flow(8, u.btn("we/clear", "Clear feedback", B{look: linkB}, func() {
+		l = append(l, u.h3("Feedback"), box(u.p.paper, u.p.line, 10, pad(12, 14, 12, 14, u.text(s.rev.Feedback, T{size: 15, serif: true}))), flow(8, u.btn("we/clear", "Clear feedback", B{look: linkB}, func() {
 			if r, err := post[review](u.h, "/api/w/review", obj{"w": w.n.ID, "c": w.ch, "drop": []string{}, "feedback": true}); err == nil {
 				s.rev = r
 			}
@@ -712,7 +752,7 @@ func (w *writer) aiPanel() []W {
 		} else {
 			show = u.btn("we/show/"+k, "Show", B{look: linkB}, func() { w.e.goTo(at(x)); w.e.d.set(pos{at(x), 0}, pos{at(x), 0}) })
 		}
-		l = append(l, box(u.p.bg, u.p.line, 6, pad(9, 10, 9, 10, stack(8, w.diffView(x), why, flow(8, u.btn("we/yes/"+k, "Accept", B{small: true, off: gone}, func() { w.decide([]suggested{x}, true) }), u.btn("we/not/"+k, "Reject", B{small: true}, func() { w.decide([]suggested{x}, false) }), show)))))
+		l = append(l, box(u.p.paper, u.p.line, 10, pad(12, 14, 12, 14, stack(10, w.diffView(x), why, flow(8, u.btn("we/yes/"+k, "Accept", B{small: true, off: gone}, func() { w.decide([]suggested{x}, true) }), u.btn("we/not/"+k, "Reject", B{small: true}, func() { w.decide([]suggested{x}, false) }), show)))))
 	}
 	return l
 }

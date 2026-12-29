@@ -256,6 +256,20 @@ func (u *ui) hitText(x textHit) W {
 }
 
 // card is a line of a list that can be clicked.
+// tap makes a click on anything do something. The caller shows that the
+// mouse is on it.
+func (u *ui) tap(name string, do func(), w W) W {
+	return func(gtx C) D {
+		c := at(u.clicks, name)
+		for c.Clicked(gtx) {
+			gtx.Execute(op.InvalidateCmd{}) // what this changes may be drawn already
+			u.later(do)
+		}
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return c.Layout(gtx, func(gtx C) D { pointer.CursorPointer.Add(gtx.Ops); return w(gtx) })
+	}
+}
+
 func (u *ui) card(name string, do func(), ws ...W) W {
 	return func(gtx C) D {
 		c := at(u.clicks, name)
