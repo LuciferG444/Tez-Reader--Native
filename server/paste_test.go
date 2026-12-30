@@ -21,13 +21,6 @@ func (c tc) keep(path string) string {
 	var o struct{ Book store.Entry }
 	c.must("/api/open", M{"path": path}, &o)
 	c.s.copies.Wait()
-	c.t.Cleanup(func() { // before the folder of the book goes, or Windows keeps it
-		c.s.mu.Lock()
-		defer c.s.mu.Unlock()
-		for _, b := range c.s.open {
-			b.Close()
-		}
-	})
 	return o.Book.ID
 }
 
@@ -141,6 +134,14 @@ func TestBoldChoice(t *testing.T) {
 	if c.fails("/api/bold", map[string]any{"b": id, "bold": "x"}) == "" {
 		t.Error("accepted")
 	}
+	// The books that the change of the bold replaced must not hold the file.
+	c.s.mu.Lock()
+	n := len(c.s.closing)
+	c.s.mu.Unlock()
+	if n == 0 {
+		t.Error("the replaced book is not tracked")
+	}
+	c.must("/api/chapters/add", M{"b": id, "num": 3, "html": said(3)}, nil)
 }
 
 func TestUnreadStaysAtTheStart(t *testing.T) {
