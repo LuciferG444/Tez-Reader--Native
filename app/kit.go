@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"math"
 	"strings"
 
 	"gioui.org/f32"
@@ -154,6 +155,16 @@ func stack(gap unit.Dp, ws ...W) W {
 }
 
 // flow puts controls beside each other and goes to the next line when full.
+// halves puts two things side by side. w is the part of the first.
+func (k *kit) halves(w float32, a, b W) W {
+	return func(gtx C) D {
+		if gtx.Constraints.Max.X < gtx.Dp(420) {
+			return stack(10, a, b)(gtx)
+		}
+		return layout.Flex{Alignment: layout.End}.Layout(gtx, layout.Flexed(w, a), layout.Rigid(layout.Spacer{Width: 12}.Layout), layout.Flexed(1-w, b))
+	}
+}
+
 func flow(gap unit.Dp, ws ...W) W {
 	return func(gtx C) D {
 		type item struct {
@@ -328,6 +339,8 @@ type B struct {
 	size  unit.Sp
 	icon  W
 	small bool
+	bold  bool // the letters
+	ital  bool
 	key   string   // shortcut shown beside the label
 	hue   *palette // colors of its own for a main button
 	dot   color.NRGBA
@@ -415,7 +428,7 @@ func (k *kit) btn(name, label string, b B, do func()) W {
 					return layout.Inset{Top: 7, Bottom: 7, Left: 9, Right: 9}.Layout(gtx, b.icon)
 				}
 				return layout.Inset{Top: v, Bottom: v, Left: h, Right: h}.Layout(gtx, func(gtx C) D {
-					l := k.text(label, T{size: size, color: fg, bold: b.on && b.look == rowB, lines: 1})
+					l := k.text(label, T{size: size, color: fg, bold: b.bold || b.on && b.look == rowB, italic: b.ital, lines: 1})
 					if t := l; b.dot.A > 0 {
 						l = func(gtx C) D {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Rigid(func(gtx C) D {
@@ -697,7 +710,7 @@ func (k *kit) slide(name string, val, lo, hi, step float32, on func(float32)) W 
 		}
 		if s.f.Update(gtx) {
 			v := lo + s.f.Value*(hi-lo)
-			v = float32(int(v/step+0.5)) * step
+			v = float32(math.Floor(float64(v/step)+0.5)) * step
 			if v != val {
 				on(v)
 			}

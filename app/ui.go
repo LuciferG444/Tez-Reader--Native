@@ -37,6 +37,11 @@ type prefs struct {
 	Size       float32                      `json:"size"`
 	Lead       float32                      `json:"lead"`
 	Width      float32                      `json:"width"`
+	Weight     float32                      `json:"weight"`
+	Space      float32                      `json:"space"`  // between letters
+	Para       float32                      `json:"para"`   // between paragraphs
+	Indent     float32                      `json:"indent"` // of the first line
+	Align      string                       `json:"align"`  // start or justify
 	Font       string                       `json:"font"`
 	Mode       string                       `json:"mode"` // scroll or pages
 	LastFirst  bool                         `json:"lastFirst"`
@@ -84,6 +89,14 @@ func (p *prefs) fix() {
 	lim(&p.Size, 12, 40, 19)
 	lim(&p.Lead, 1.1, 2.6, 1.7)
 	lim(&p.Width, 20, 90, 42)
+	lim(&p.Weight, 300, 800, 400)
+	p.Weight = float32(int(p.Weight/50+0.5) * 50)
+	lim(&p.Space, -0.021, 0.121, 0)
+	lim(&p.Para, 0, 2, 0.85)
+	lim(&p.Indent, 0, 3, 0)
+	if p.Align != "justify" {
+		p.Align = "start"
+	}
 	lim(&p.Rate, 0.5, 2.5, 1)
 	lim(&p.WSize, 14, 30, 19)
 	lim(&p.WWidth, 26, 60, 38)
@@ -157,12 +170,13 @@ type ui struct {
 	cov coverState
 	top topState
 	web webState
+	fo  fontState
 }
 
 func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
 	u := &ui{kit: newKit(sh), srv: srv, h: srv, file: filepath.Join(dir, "native.json"), wake: func() {}}
 	place.lost = func() { u.post(u.placeLost) }
-	u.set = prefs{Theme: "light", Marks: true, Lang: "English", Task: "translate", Cast: true, AutoNext: true, Font: defaultFont, TOC: true, CoverTitle: true}
+	u.set = prefs{Theme: "light", Marks: true, Lang: "English", Task: "translate", Cast: true, AutoNext: true, Font: defaultFont, Para: 0.85, TOC: true, CoverTitle: true}
 	if _, err := os.Stat(u.file); err != nil {
 		var s struct{ UI json.RawMessage }
 		if s, err = get[struct{ UI json.RawMessage }](u.h, "/api/settings"); err == nil && len(s.UI) > 0 {
@@ -176,11 +190,13 @@ func newUI(dir string, srv *server.Server, sh *text.Shaper) *ui {
 	u.lib.view = view{"all", ""}
 	u.pic.u = u
 	u.nar = newNarrator(u)
+	u.readFonts()
 	u.theme()
 	return u
 }
 
 func (u *ui) theme() {
+	u.reface()
 	u.p = paletteOf(u.set.Theme, u.set.Color)
 	u.th.Palette.Bg, u.th.Palette.Fg, u.th.Palette.ContrastBg, u.th.Palette.ContrastFg = u.p.paper, u.p.ink, u.p.accent, u.p.on
 	if u.r != nil {
@@ -546,7 +562,9 @@ func (u *ui) fileMenu() []entry {
 	}
 	if u.r != nil {
 		l = append(l, entry{label: "Library", do: u.home}, entry{label: "Page of this novel", key: "H", do: u.toNovel}, entry{}, entry{label: "This novel"})
-		l = append(append(l, u.novelItems(u.r.book.ID)...), entry{})
+		r := u.r
+		l = append(l, entry{label: "Replace this chapter…", do: func() { u.pasteBox(r.book.ID, true, r.ch) }})
+		l = append(append(l, u.novelItems(r.book.ID)...), entry{})
 	} else if u.nv != nil {
 		l = append(l, entry{label: "Library", do: u.home}, entry{}, entry{label: "This novel"})
 		l = append(append(l, u.novelItems(u.nv.v.Book.ID)...), entry{})
@@ -556,7 +574,7 @@ func (u *ui) fileMenu() []entry {
 
 func (u *ui) setMenu() []entry {
 	p := func(n string) func() { return func() { u.panelOr(n) } }
-	return []entry{{label: "Theme…", do: func() { u.open(u.themeMenu()) }}, {label: "Appearance…", do: p("look")}, {label: "Voices…", do: p("voice")}, {label: "AI tools…", do: u.toolsBox}, {label: "Word and name fixes…", do: p("names")}, {label: "New chapters…", do: u.webModeBox}, {label: "Library folder…", do: u.folderBox}, {}, {label: "Full screen", key: "F11", do: u.fullscreen}}
+	return []entry{{label: "Theme…", do: func() { u.open(u.themeMenu()) }}, {label: "Font and colors…", key: "F", do: p("look")}, {label: "Voices…", do: p("voice")}, {label: "AI tools…", do: u.toolsBox}, {label: "Word and name fixes…", do: p("names")}, {label: "New chapters…", do: u.webModeBox}, {label: "Library folder…", do: u.folderBox}, {}, {label: "Full screen", key: "F11", do: u.fullscreen}}
 }
 
 func (u *ui) helpMenu() []entry {
@@ -593,7 +611,7 @@ var shortcuts = []struct {
 	keys  [][2]string
 }{
 	{"Anywhere", [][2]string{{"Ctrl+O", "Open a book"}, {"F1", "This list"}, {"F11", "Full screen. The options hide; move to the top for the handle that shows them"}, {"F10", "Show or hide the options in full screen"}}},
-	{"Reading", [][2]string{{"← → Space", "Turn the page"}, {"Ctrl+← Ctrl+→", "Previous or next chapter"}, {"O", "Switch between the original and your changed text"}, {"Ctrl+F", "Search"}, {"Ctrl++ Ctrl+-", "Larger or smaller text"}, {"H", "The page of this novel"}, {"C", "Chapters"}, {"B", "Bookmark this place"}, {"M", "Bookmarks and notes"}, {"N", "Names and words"}, {"A", "AI"}, {"I", "Pictures"}, {"Ctrl+C", "Copy the selected text"}, {"Esc", "Close a panel, or go back to the library"}}},
+	{"Reading", [][2]string{{"← → Space", "Turn the page"}, {"Ctrl+← Ctrl+→", "Previous or next chapter"}, {"O", "Switch between the original and your changed text"}, {"Ctrl+F", "Search"}, {"Ctrl++ Ctrl+-", "Larger or smaller text"}, {"H", "The page of this novel"}, {"C", "Chapters"}, {"B", "Bookmark this place"}, {"M", "Bookmarks and notes"}, {"N", "Names and words"}, {"A", "AI"}, {"I", "Pictures"}, {"F", "Font and colors"}, {"Ctrl+B Ctrl+I", "Selected words bold or italic, or not"}, {"Ctrl+C", "Copy the selected text"}, {"Esc", "Close a panel, or go back to the library"}}},
 	{"Be a Writer", [][2]string{{"F9", "Focus: only the page you write on"}, {"Ctrl+B I U", "Bold, italic, underline"}, {"Ctrl+Z Ctrl+Y", "Undo, redo"}, {"Ctrl+F", "Find and replace"}, {"Ctrl+Shift+N", "Footnote"}, {"Ctrl+Shift+X", "Strikethrough"}, {"Shift+Enter", "New line in the same paragraph"}, {"Ctrl+V", "Paste text or a picture"}}},
 	{"Narrator", [][2]string{{"L", "Listen or pause"}, {"S", "Skip one paragraph"}, {"W", "Back one paragraph"}}},
 }

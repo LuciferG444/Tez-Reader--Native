@@ -123,6 +123,7 @@ type reader struct {
 	paste     func([]byte) // takes a pasted picture while Pictures is open
 	lim       int          // the most height for a picture
 	frac      float64
+	after     func() // runs when the next chapter is on screen
 }
 
 // readAt opens the text, at the place of the last time or at another one.
@@ -261,6 +262,10 @@ func (r *reader) show(k chKey, c *chapter, to dest) {
 	r.markWords()
 	r.tocSeek = true
 	r.u.nar.pageShown(k.ch, to)
+	if f := r.after; f != nil {
+		r.after = nil
+		f()
+	}
 	for _, d := range []int{1, -1} {
 		n := chKey{k.ch + d, k.orig}
 		if n.ch < 0 || n.ch >= r.book.Chapters || r.cache[n] != nil {
@@ -877,6 +882,10 @@ func (r *reader) press(gtx C, k key.Event, ctrl bool) {
 			r.chapterBy(1)
 		case key.NameLeftArrow:
 			r.chapterBy(-1)
+		case "B":
+			r.format(false)
+		case "I":
+			r.format(true)
 		case "C":
 			r.copyNow = true
 		case "V":
@@ -932,6 +941,8 @@ func (r *reader) press(gtx C, k key.Event, ctrl bool) {
 		u.toNovel()
 	case "O":
 		r.switchText(!r.orig)
+	case "F":
+		r.togglePanel("look")
 	case "C":
 		r.toggleToc()
 	case "B":
@@ -1072,13 +1083,13 @@ func (r *reader) bar(gtx C) D {
 	if small {
 		l = append(l, u.btn("top/more", "More", B{look: quiet, icon: u.dots()}, func() {
 			var e []entry
-			for _, o := range []opt{{"search", "Search"}, {"names", "Names and words"}, {"notes", "Bookmarks and notes"}, {"ai", "AI"}, {"art", "Pictures"}, {"look", "Appearance"}, {"voice", "Voices"}} {
+			for _, o := range []opt{{"search", "Search"}, {"names", "Names and words"}, {"notes", "Bookmarks and notes"}, {"ai", "AI"}, {"art", "Pictures"}, {"look", "Font and colors"}, {"voice", "Voices"}} {
 				e = append(e, entry{label: o.t, on: r.panel == o.v, do: func() { r.togglePanel(o.v) }})
 			}
 			u.open(e)
 		}))
 	} else {
-		l = append(l, b("search", "Search"), b("names", "Names"), b("notes", "Notes"), b("ai", "AI"), b("art", "Pictures"), b("look", "Aa"))
+		l = append(l, b("search", "Search"), b("names", "Names"), b("notes", "Notes"), b("ai", "AI"), b("art", "Pictures"), b("look", "Font"))
 	}
 	d := pad(5, 8, 5, 8, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -1256,7 +1267,8 @@ func unitOf(v float32) unit.Dp { return unit.Dp(v) }
 
 func (r *reader) typeset(gtx C, w int, ink color.NRGBA) typeset {
 	s := &r.u.set
-	set := typeset{Face: fontOf(s.Font), Size: float32(gtx.Sp(unit.Sp(s.Size))), Lead: s.Lead, Width: w, Ink: ink, Link: r.u.p.accent}
+	set := r.u.textSet(float32(gtx.Sp(unit.Sp(s.Size))), w, ink, r.u.p.accent)
+	set.Space, set.Para, set.Indent, set.Both = s.Space, s.Para, s.Indent, s.Align == "justify"
 	if _, own := hex(s.Paper); own {
 		set.Link = ink
 	}
@@ -1413,7 +1425,7 @@ func (r *reader) setPara(gtx C, i int) *setPara {
 		if b.Caption {
 			t.Size *= 0.82
 		}
-		p = t.set(r.u.th.Shaper, b)
+		p = t.set(r.u.fo.sh, b)
 		r.sets[i] = p
 	}
 	return p
@@ -1430,7 +1442,7 @@ func (r *reader) picSize(gtx C, i int) image.Point {
 	s := image.Pt(min(w, gtx.Dp(unit.Dp(b.W))), 0)
 	lim := r.lim
 	if i+1 < len(r.cur.blocks) && r.cur.blocks[i+1].Caption { // room for it below
-		lim = max(lim/2, lim-int(r.set.Size*0.85)-r.setPara(gtx, i+1).size.Y)
+		lim = max(lim/2, lim-int(r.set.Size*r.set.Para)-r.setPara(gtx, i+1).size.Y)
 	}
 	if s.Y = s.X * b.H / b.W; s.Y > lim {
 		s = image.Pt(max(1, lim*b.W/b.H), lim)
@@ -1441,7 +1453,7 @@ func (r *reader) picSize(gtx C, i int) image.Point {
 func (r *reader) block(gtx C, i, left int) int {
 	u := r.u
 	b := &r.cur.blocks[i]
-	gap := int(r.set.Size * 0.85)
+	gap := int(r.set.Size * r.set.Para)
 	ind := r.indent(gtx, b)
 	switch b.Kind {
 	case rule:
@@ -1501,7 +1513,7 @@ func (r *reader) block(gtx C, i, left int) int {
 	if b.Mark != "" {
 		t := r.set
 		t.Width = gtx.Dp(60)
-		m := t.set(u.th.Shaper, &block{Spans: []span{{Text: b.Mark}}})
+		m := t.set(u.fo.sh, &block{Spans: []span{{Text: b.Mark}}, Mark: b.Mark})
 		x := 0
 		if len(m.cl) > 0 {
 			c := m.cl[len(m.cl)-1]
@@ -1603,6 +1615,7 @@ func (r *reader) selTools() W {
 			l = append(l, b("fix", "Fix word", func() { u.fixWord(newRule(txt)) }))
 		}
 		l = append(l, b("edit", "Edit", func() { r.editPara(blocks[0]) }),
+			r.styleBtn("B", "Bold", false), r.styleBtn("I", "Italic", true),
 			b("cut", "Remove", func() {
 				n := len([]rune(strings.TrimSpace(r.cur.blocks[max(0, r.find(blocks[0]))].text())))
 				u.cutBox(newCut(txt, len([]rune(txt))*10 >= n*8), r.book.ID)
@@ -1622,6 +1635,11 @@ func (r *reader) selTools() W {
 		l = append(l, b("listen", "Listen from here", func() { u.nar.start(r.ch, blocks[0]) }))
 	}
 	return flow(2, append(l, b("copy", "Copy", func() { r.copyNow = true }))...)
+}
+
+// styleBtn is lit when all the selected words have the style.
+func (r *reader) styleBtn(letter, name string, ital bool) W {
+	return r.u.btn("sel/"+name, letter, B{look: quiet, small: true, on: r.allSet(ital), bold: !ital, ital: ital}, func() { r.format(ital) })
 }
 
 func (r *reader) openPanel(n string) {

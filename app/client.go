@@ -87,6 +87,15 @@ func (p *placed) set(id string, n int) {
 	p.id, p.n = id, n
 }
 
+// moved is for a change that this app made itself: it knows the new numbers.
+func (p *placed) moved(id string, n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.id == id {
+		p.n = n
+	}
+}
+
 func (p *placed) mark(q *http.Request, path string, body []byte) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

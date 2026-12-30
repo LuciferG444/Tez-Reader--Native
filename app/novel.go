@@ -142,7 +142,7 @@ func (u *ui) novelKey(k key.Event, ctrl bool) {
 
 // novelItems are what can be done with a novel, for menus.
 func (u *ui) novelItems(id string) []entry {
-	l := []entry{{label: "Edit details…", do: func() { u.details(id) }}, {label: "Cover…", do: func() { u.coverBox(id) }}, {label: "Refine…", do: func() { u.refineBox(id) }}, {label: "Update novel…", do: func() { u.updateBox(id) }},
+	l := []entry{{label: "Edit details…", do: func() { u.details(id) }}, {label: "Cover…", do: func() { u.coverBox(id) }}, {label: "Refine…", do: func() { u.refineBox(id) }}, {label: "Update novel…", do: func() { u.updateBox(id) }}, {label: "Paste chapters…", do: func() { u.pasteBox(id, false, 0) }},
 		{label: "Remove watermarks…", do: func() { u.cutBox(newCut("", true), id) }}, {label: "Remove translation…", do: func() { u.dropBox(id) }}, {}}
 	if w := u.webMenu(id); w != nil {
 		l = append(append(l, w...), entry{})
@@ -211,7 +211,7 @@ func (u *ui) novelScreen(gtx C) {
 		sw = flow(4, u.btn("nv/o", "Original", B{small: true, on: n.orig}, func() { n.orig = true }), u.btn("nv/n", label, B{small: true, on: !n.orig}, func() { n.orig = false }))
 	}
 	bar := func(gtx C) D {
-		return pad(5, 8, 5, 8, ends(flow(2, u.btn("nv/lib", "‹ Library", B{look: quiet}, u.home)), sw, u.btn("nv/look", "Aa", B{look: quiet}, func() { u.panelOr("look") }), u.btn("nv/more", "Options", B{look: quiet, icon: u.dots()}, func() { u.open(u.novelItems(b.ID)) })))(gtx)
+		return pad(5, 8, 5, 8, ends(flow(2, u.btn("nv/lib", "‹ Library", B{look: quiet}, u.home)), sw, u.btn("nv/look", "Font", B{look: quiet}, func() { u.panelOr("look") }), u.btn("nv/more", "Options", B{look: quiet, icon: u.dots()}, func() { u.open(u.novelItems(b.ID)) })))(gtx)
 	}
 	var hint W
 	if v.NoToc && b.Chapters > 0 {
@@ -325,7 +325,7 @@ func (u *ui) novelTop(n *novel, b store.Entry, count, now int, started bool) W {
 		}
 		about := stack(10, stack(4, u.text(b.Title, T{size: 27, bold: true, serif: true}), by),
 			flow(14, u.text(name, T{size: 13, color: u.p.accent, bold: true}), u.text(where, T{size: 13, color: u.p.dim}), stars), bar,
-			flow(8, u.btn("nv/go", label, B{look: mainB}, func() { n.read(u, nil, 0) }), again, u.btn("nv/edit", "Edit details", B{}, func() { u.details(b.ID) }), u.btn("nv/refine", "Refine", B{}, func() { u.refineBox(b.ID) }), u.btn("nv/update", "Update novel", B{}, func() { u.updateBox(b.ID) })), u.gap(v),
+			flow(8, u.btn("nv/go", label, B{look: mainB}, func() { n.read(u, nil, 0) }), again, u.btn("nv/edit", "Edit details", B{}, func() { u.details(b.ID) }), u.btn("nv/refine", "Refine", B{}, func() { u.refineBox(b.ID) }), u.btn("nv/update", "Update novel", B{}, func() { u.updateBox(b.ID) }), u.btn("nv/paste", "Paste chapters", B{}, func() { u.pasteBox(b.ID, false, 0) })), u.gap(v),
 			u.webLine("nv/web", b.ID), pad(12, 0, 0, 0, u.summary(n, v)), note)
 		return pad(28, 0, 0, 0, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx, layout.Rigid(func(gtx C) D {

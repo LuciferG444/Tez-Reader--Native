@@ -214,9 +214,10 @@ func (p *pageParser) node(n *html.Node, in inherit) {
 		case "text-align":
 			in.align = map[string]text.Alignment{"center": text.Middle, "right": text.End}[v]
 		case "font-style":
-			in.Ital = true
+			in.Ital = v != "normal"
 		case "font-weight":
-			in.Bold = true
+			w, err := strconv.Atoi(v)
+			in.Bold = head > 0 || v == "bold" || v == "bolder" || err == nil && w >= 600
 		}
 	}
 	num := epub.Attr(n, "data-b")
@@ -331,14 +332,20 @@ func (b *block) trim() {
 
 // typeset is how paragraphs are set. A change of it clears the finished ones.
 type typeset struct {
-	Face  string
-	Size  float32 // pixels
-	Lead  float32
-	Width int
-	Ink   color.NRGBA
-	Link  color.NRGBA
-	Cut   color.NRGBA
-	Edit  bool // spaces at the end of a line keep their width
+	Face   string
+	Weight int     // of a font of the system: 300 to 900. Zero when the face has it
+	Fake   [2]bool // the face has no bold or italic of its own
+	Size   float32 // pixels
+	Lead   float32
+	Space  float32 // more room after each letter, in parts of the size
+	Para   float32 // between paragraphs
+	Indent float32 // of the first line
+	Both   bool    // even on both sides
+	Width  int
+	Ink    color.NRGBA
+	Link   color.NRGBA
+	Cut    color.NRGBA
+	Edit   bool // spaces at the end of a line keep their width
 }
 
 // glyphs of one word part or letter, with the runes it stands for.
@@ -370,6 +377,9 @@ type setPara struct {
 	call  op.CallOp
 }
 
+// joined letters are drawn as one word and get no room between them.
+func joined(r rune) bool { return r >= 0x900 && r < 0xe00 }
+
 func hasRTL(s string) bool {
 	for _, r := range s {
 		if r >= 0x590 && r < 0x900 || r >= 0xfb1d && r < 0xfe00 || r >= 0xfe70 && r < 0xff00 {
@@ -388,8 +398,11 @@ func (t typeset) font(l look) font.Font {
 	if l.Mono {
 		f.Typeface = "Consolas, DejaVu Sans Mono, monospace"
 	}
+	if t.Weight > 0 {
+		f.Weight = font.Weight(t.Weight/100*100 - 400)
+	}
 	if l.Bold {
-		f.Weight = font.Bold
+		f.Weight = font.Weight(min(max(t.Weight/100*100, 400)+300, 900) - 400)
 	}
 	if l.Ital {
 		f.Style = font.Italic
@@ -425,8 +438,17 @@ func (t typeset) set(sh *text.Shaper, b *block) *setPara {
 			}
 		}
 	}
-	for _, part := range parts {
+	// Headings, lists, captions and centered lines keep their shape.
+	plain := b.Head == 0 && b.Align == text.Start
+	t.Both = t.Both && plain
+	if !plain || b.Mark != "" || b.Caption {
+		t.Indent = 0
+	}
+	for np, part := range parts {
 		from := len(p.cl)
+		if np > 0 {
+			t.Indent = 0
+		}
 		n := len(p.lines)
 		var all strings.Builder
 		same := true
@@ -435,7 +457,7 @@ func (t typeset) set(sh *text.Shaper, b *block) *setPara {
 			same = same && s.look == part[0].look
 		}
 		if len(part) > 0 {
-			if same || hasRTL(all.String()) {
+			if same && t.Space == 0 && t.Indent == 0 && !t.Both || hasRTL(all.String()) {
 				l := part[0].look
 				if !same {
 					l = look{Bold: b.Head > 0}
@@ -552,6 +574,9 @@ func (p *setPara) mixed(sh *text.Shaper, t typeset, part []span, size float32, a
 		sh.LayoutString(text.Parameters{Font: t.font(s.look), PxPerEm: fixed.Int26_6(px * 64), MaxWidth: 1 << 24, LineHeight: fixed.Int26_6(px * 64), LineHeightScale: 1, DisableSpaceTrim: true}, s.Text)
 		at = collect(sh, s.look, at, func(c cluster, _ bool) {
 			c.drop = drop
+			if t.Space != 0 && c.at < len(p.text) && !joined(p.text[c.at]) {
+				c.w += fixed.Int26_6(px * 64 * t.Space)
+			}
 			p.cl = append(p.cl, c)
 		})
 	}
@@ -571,8 +596,13 @@ func (p *setPara) mixed(sh *text.Shaper, t typeset, part []span, size float32, a
 			}
 		}
 	}
-	room := fixed.I(t.Width)
+	full := fixed.I(t.Width)
 	for from := 0; from < len(cl); {
+		room, in := full, fixed.Int26_6(0)
+		if from == 0 && t.Indent > 0 {
+			in = min(fixed.Int26_6(size*64*t.Indent), full/2)
+			room -= in
+		}
 		var w fixed.Int26_6
 		last, to := -1, from
 		for ; to < len(cl); to++ {
@@ -590,11 +620,29 @@ func (p *setPara) mixed(sh *text.Shaper, t typeset, part []span, size float32, a
 		for i := from; i < to; i++ {
 			w += cl[i].w
 		}
-		vis := w
-		for i := to - 1; i >= from && cl[i].space; i-- {
-			vis -= cl[i].w
+		vis, last := w, to
+		for ; last > from && cl[last-1].space; last-- {
+			vis -= cl[last-1].w
 		}
-		var x fixed.Int26_6
+		if t.Both && to < len(cl) && vis < room {
+			n := 0
+			for _, c := range cl[from:last] {
+				if c.space {
+					n++
+				}
+			}
+			// The room that is left goes between the words. A line with few
+			// words and much room stays as it is.
+			if n > 0 && (room-vis)/fixed.Int26_6(n) < fixed.Int26_6(size*256) {
+				for i := from; i < last; i++ {
+					if cl[i].space {
+						more := (room - vis) / fixed.Int26_6(n)
+						cl[i].w, vis, n = cl[i].w+more, vis+more, n-1
+					}
+				}
+			}
+		}
+		x := in
 		switch al {
 		case text.Middle:
 			x = (room - vis) / 2
@@ -637,11 +685,19 @@ func (p *setPara) record(sh *text.Shaper, t typeset) {
 			}
 			if len(gs) > 0 {
 				y := float32(l.base) + fl(c.drop)
-				tr := op.Affine(f32.AffineId().Offset(f32.Pt(fl(gs[0].X), y))).Push(&p.ops)
-				o := clip.Outline{Path: sh.Shape(gs)}.Op().Push(&p.ops)
+				af := f32.AffineId()
+				if t.Fake[1] && c.look.Ital && !c.look.Mono {
+					af = af.Shear(f32.Pt(0, 0), -0.2, 0)
+				}
+				tr := op.Affine(af.Offset(f32.Pt(fl(gs[0].X), y))).Push(&p.ops)
+				path := sh.Shape(gs)
+				o := clip.Outline{Path: path}.Op().Push(&p.ops)
 				paint.ColorOp{Color: ink}.Add(&p.ops)
 				paint.PaintOp{}.Add(&p.ops)
 				o.Pop()
+				if t.Fake[0] && c.look.Bold && !c.look.Mono {
+					paint.FillShape(&p.ops, ink, clip.Stroke{Path: path, Width: t.Size / 24}.Op())
+				}
 				if b := sh.Bitmaps(gs); b != (op.CallOp{}) {
 					b.Add(&p.ops)
 				}

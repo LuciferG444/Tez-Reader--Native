@@ -75,6 +75,9 @@ jobs:
           - Says which chapters of a novel are missing, adds them from a newer file or a link, and keeps your place, notes, fixes and translations
           - Explains every feature under Help, with steps and pictures
           - Fixes names and words across a whole novel, and translates with your own AI tools
+          - Changes the font, its size, thickness and spacing, and takes your own font files
+          - Takes off bold that covers a whole chapter by mistake, and makes selected words bold or italic
+          - Adds or replaces a chapter with text that you paste
           - Reads aloud offline, with a voice for each character
           - Gives any novel a cover: your own picture, or one that AI makes
           - Be a Writer: write your own novels, with a contents page for each one, and save them as EPUB

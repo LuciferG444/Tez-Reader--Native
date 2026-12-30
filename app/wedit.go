@@ -488,7 +488,7 @@ func (e *wedit) setOf(p int) *wset {
 	}
 	t := e.set
 	t.Width -= e.indent(w)
-	s.p = t.set(e.u.th.Shaper, b)
+	s.p = t.set(e.u.fo.sh, b)
 	if len(e.sets) > 600 {
 		clear(e.sets)
 	}
@@ -810,7 +810,7 @@ func (e *wedit) para(gtx C, i, left int) int {
 	switch w.tag {
 	case "hr":
 		s := e.set
-		p := s.set(u.th.Shaper, &block{Align: text.Middle, Spans: []span{{Text: "*   *   *"}}})
+		p := s.set(u.fo.sh, &block{Align: text.Middle, Spans: []span{{Text: "*   *   *"}}})
 		defer op.Offset(image.Pt(left, gap/2)).Push(gtx.Ops).Pop()
 		ring(p.size)
 		p.call.Add(gtx.Ops)
@@ -870,7 +870,7 @@ func (e *wedit) para(gtx C, i, left int) int {
 		}
 		t := e.set
 		t.Width = ind
-		p := t.set(u.th.Shaper, &block{Align: text.End, Spans: []span{{Text: m}}})
+		p := t.set(u.fo.sh, &block{Align: text.End, Spans: []span{{Text: m}}})
 		o := op.Offset(image.Pt(-ind-gtx.Dp(8), 0)).Push(gtx.Ops)
 		p.call.Add(gtx.Ops)
 		o.Pop()

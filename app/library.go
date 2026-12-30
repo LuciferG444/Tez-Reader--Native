@@ -180,6 +180,7 @@ type opened struct {
 	Path   string       `json:"path"`
 	Web    *webView     `json:"web"`
 	Shift  int          `json:"shift"` // see place
+	Bold   string       `json:"bold"`  // off, keep, or nothing for automatic
 	Gap    string       `json:"gap"`   // which chapters seem to be missing
 
 	Summary    string `json:"summary"`
@@ -339,7 +340,7 @@ func (u *ui) views() W {
 		l = append(l, row(view{"col", c}, c))
 	}
 	l = append(l, u.btn("newcol", "New collection…", B{look: rowB}, func() { u.nameCollection("", nil) }), pad(16, 0, 4, 0, u.hr()))
-	for _, x := range []struct{ t, p string }{{"Names…", "names"}, {"Voices…", "voice"}, {"Appearance…", "look"}} {
+	for _, x := range []struct{ t, p string }{{"Names…", "names"}, {"Voices…", "voice"}, {"Font and colors…", "look"}} {
 		l = append(l, u.btn("side/"+x.p, x.t, B{look: rowB}, func() { u.panelOr(x.p) }))
 	}
 	l = append(l, u.btn("side/ai", "AI tools…", B{look: rowB}, u.toolsBox), u.btn("folder", "Library folder…", B{look: rowB}, u.folderBox))

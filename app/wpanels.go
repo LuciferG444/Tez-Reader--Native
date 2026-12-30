@@ -921,8 +921,9 @@ func (w *writer) diffView(x suggested) W {
 		}
 		p := s.diffs[x]
 		if p == nil {
-			t := typeset{Face: fontOf(w.u.set.Font), Size: float32(gtx.Sp(15)), Lead: 1.5, Width: s.diffW, Ink: w.u.p.ink, Link: w.u.p.accent, Cut: w.u.p.err}
-			p = t.set(w.u.th.Shaper, &block{Spans: diff(readable(x.Old), readable(x.New))})
+			t := w.u.textSet(float32(gtx.Sp(15)), s.diffW, w.u.p.ink, w.u.p.accent)
+			t.Lead, t.Cut = 1.5, w.u.p.err
+			p = t.set(w.u.fo.sh, &block{Spans: diff(readable(x.Old), readable(x.New))})
 			s.diffs[x] = p
 		}
 		p.call.Add(gtx.Ops)

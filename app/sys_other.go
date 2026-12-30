@@ -43,13 +43,24 @@ func ask_(env string, args ...string) (string, error) {
 	return strings.TrimSpace(string(b)), err
 }
 
-func pickOpen() (string, error)    { return ask_("TEZ_OPEN") }
+func pickOpen() (string, error) { return ask_("TEZ_OPEN") }
+func pickFonts() ([]string, error) {
+	s, err := ask_("TEZ_FONT")
+	if s == "" {
+		return nil, err
+	}
+	return strings.Split(s, "|"), err
+}
 func pickPicture() (string, error) { return ask_("TEZ_PIC") }
 func clipPicture() ([]byte, error) {
 	if v := os.Getenv("TEZ_CLIP"); v != "" { // for tests
 		return os.ReadFile(v)
 	}
 	return nil, nil
+}
+func clipHTML(string) string {
+	b, _ := os.ReadFile(os.Getenv("TEZ_HTML")) // for tests
+	return string(b)
 }
 func pickSave(name, dir string) (string, error) {
 	return ask_("TEZ_SAVE", "--save", "--filename="+dir+"/"+name)

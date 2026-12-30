@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -291,7 +292,15 @@ func filter(p ...string) *uint16 {
 }
 
 func fileBox(proc string, o openFileName, name string) (string, error) {
-	return onThread(func() (string, error) {
+	l, err := filesBox(proc, o, name)
+	if len(l) == 0 {
+		return "", err
+	}
+	return l[0], err
+}
+
+func filesBox(proc string, o openFileName, name string) ([]string, error) {
+	return onThread(func() ([]string, error) {
 		buf := make([]uint16, 32768)
 		n, _ := windows.UTF16FromString(name)
 		copy(buf[:len(buf)-1], n)
@@ -302,11 +311,18 @@ func fileBox(proc string, o openFileName, name string) (string, error) {
 		ok, _, _ := comdlg32.NewProc(proc).Call(uintptr(unsafe.Pointer(&o)))
 		if ok == 0 {
 			if code, _, _ := comdlg32.NewProc("CommDlgExtendedError").Call(); code != 0 {
-				return "", errors.New("Windows could not show the file window (" + strconv.Itoa(int(code)) + ")")
+				return nil, errors.New("Windows could not show the file window (" + strconv.Itoa(int(code)) + ")")
 			}
-			return "", nil // cancelled
+			return nil, nil // cancelled
 		}
-		return windows.UTF16ToString(buf), nil
+		var l []string
+		for len(buf) > 0 && buf[0] != 0 {
+			s := windows.UTF16ToString(buf)
+			l = append(l, s)
+			i := slices.Index(buf, 0)
+			buf = buf[i+1:]
+		}
+		return l, nil
 	})
 }
 
@@ -314,6 +330,15 @@ func pickOpen() (string, error) {
 	const fileMustExist, hideReadOnly = 0x1000, 0x4
 	return fileBox("GetOpenFileNameW", openFileName{title: wstr("Open a book"), flags: fileMustExist | hideReadOnly,
 		filter: filter("Books (EPUB, PDF, ZIP)", "*.epub;*.pdf;*.zip", "All files", "*.*")}, "")
+}
+
+// pickFonts lets the reader choose several files. They come as the folder and
+// then each name, with a zero after each.
+func pickFonts() ([]string, error) {
+	const fileMustExist, hideReadOnly, many = 0x1000, 0x4, 0x200
+	l, err := filesBox("GetOpenFileNameW", openFileName{title: wstr("Add a font"), flags: fileMustExist | hideReadOnly | many,
+		filter: filter("Fonts (TTF, OTF, WOFF)", "*.ttf;*.otf;*.woff", "All files", "*.*")}, "")
+	return joinFiles(l), err
 }
 
 func pickPicture() (string, error) {

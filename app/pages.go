@@ -79,7 +79,7 @@ func (r *reader) divide(gtx C, h int) {
 		y += s.h
 	}
 	next := func() { g.cols, y = append(g.cols, nil), 0 }
-	gap := int(r.set.Size * 0.85)
+	gap := int(r.set.Size * r.set.Para)
 	m := op.Record(gtx.Ops)
 	if n := r.head(gtx, 0, r.set.Width); n > gtx.Dp(27) {
 		put(seg{i: -1, h: min(n, h)})

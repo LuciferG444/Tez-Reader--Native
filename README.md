@@ -18,21 +18,25 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - PDF novels are turned into normal flowing text with chapters.
 - Each novel has its own page with its cover, summary, progress and chapters.
 - The whole app comes in **blue, green or red**, each from light to black. The round sign at the top right changes it. The page can also have any background and text color.
-- Eight fonts, and your own text size, line spacing and width.
+- **Font** at the top right changes the text: eight fonts that come with the app, the ones on your computer, or your own font file. Set the size, thickness, spacing, first line indent, width and alignment, and go back to normal with one press.
+- **Removes unwanted bold**: when a whole chapter is bold by mistake, the app shows it as normal text. You can also remove all bold, or keep it all.
 - Search inside a novel, bookmarks, and notes on selected words.
 - It opens each novel where you stopped.
 - **Help** explains every feature, with steps and pictures. You can search it.
-- Read by scrolling, or **turn pages** with one page or two side by side. Settings, Appearance has the choice.
+- Read by scrolling, or **turn pages** with one page or two side by side. **Font** has the choice.
 - In **full screen** (the button at the top right, or `F11`) the options hide while you read or write. Move the mouse to the top or scroll up, and a small bar in the top middle brings them back. The page moves down for them, so they cover no text.
 
 ![Getting a novel from a link, shown with a test site](docs/link.png)
 
 ![The page of a novel](docs/novel.png)
 
+![The font panel beside a chapter](docs/font.png)
+
 ### Fixing names and words
 - Replace a wrong name or word everywhere in one novel, or in all novels, and see the changes before you save.
 - The app lists the names it finds in a novel and points out similar spellings that may be the same person.
-- Edit any paragraph by hand.
+- Edit any paragraph by hand, and make selected words **bold or italic**.
+- **Paste chapters**: copy a chapter from anywhere and paste it into a novel. The app fills in the next missing number. You can replace the text of a chapter the same way, and undo it.
 - **Refine** a novel: change its title, author, summary and cover, and find the chapters of a book that has no table of contents. Each one then starts on a new page.
 - **Remove watermarks**, the lines that websites put into a text. The app points out lines that look like one.
 - A switch at the top goes between **Original** and your **Translated** or **Edited** text.
@@ -114,6 +118,8 @@ It installs for you only and does not ask for an administrator. Uninstalling it 
 | `N` | Names and words |
 | `A` | AI |
 | `I` | Pictures |
+| `F` | Font and colors |
+| `Ctrl` + `B` / `I` | Make the selected words bold or italic |
 | `H` | The page of the novel |
 | `L` | Listen or pause |
 | `S` / `W` | Narrator: skip or go back one paragraph |

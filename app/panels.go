@@ -5,7 +5,6 @@ import (
 	"io"
 	"math"
 	"net/url"
-	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -123,7 +122,7 @@ func (u *ui) loadPanel(n string) {
 func (u *ui) panel(n string) (string, []W) {
 	switch n {
 	case "look":
-		return "Appearance", u.lookPanel()
+		return "Font and colors", u.lookPanel()
 	case "search":
 		return "Search", u.searchPanel()
 	case "names":
@@ -144,22 +143,6 @@ func (u *ui) panel(n string) (string, []W) {
 
 var papers = []opt{{"#ffffff", "White"}, {"#fbf5e6", "Cream"}, {"#f0e2c4", "Sepia"}, {"#dcebdc", "Green"}, {"#d9dbda", "Light gray"}, {"#4a4d4c", "Gray"}, {"#17202e", "Dark blue"}, {"#000000", "Black"}}
 var inks = []opt{{"#000000", "Black"}, {"#3a3d3c", "Dark gray"}, {"#4b3520", "Brown"}, {"#1d3557", "Dark blue"}, {"#c4c8c6", "Light gray"}, {"#ffffff", "White"}, {"#f0c27a", "Amber"}, {"#a8d5a2", "Light green"}}
-
-func readingFonts() []opt {
-	if runtime.GOOS == "windows" {
-		return []opt{{"Literata", "Literata"}, {"Georgia", "Georgia"}, {"Cambria", "Cambria"}, {"Sitka Text", "Sitka Text"}, {"Palatino Linotype", "Palatino Linotype"}, {"Segoe UI", "Segoe UI"}, {"Verdana", "Verdana"}, {"Nirmala UI", "Nirmala UI"}}
-	}
-	return []opt{{"Literata", "Literata"}, {"Noto Serif", "Noto Serif"}, {"DejaVu Serif", "DejaVu Serif"}, {"Noto Sans", "Noto Sans"}, {"DejaVu Sans", "DejaVu Sans"}}
-}
-
-const defaultFont = "Literata"
-
-func fontOf(n string) string {
-	if !slices.ContainsFunc(readingFonts(), func(o opt) bool { return o.v == n }) {
-		n = defaultFont
-	}
-	return n + ", Literata, Nirmala UI, Noto Serif, serif"
-}
 
 func (u *ui) swatches(name string, l []opt, val string, now color.NRGBA, on func(string)) W {
 	var ws []W
@@ -212,35 +195,6 @@ func contrastOf(c color.NRGBA) color.NRGBA {
 		return rgb(0)
 	}
 	return rgb(0xffffff)
-}
-
-func (u *ui) lookPanel() []W {
-	s := &u.set
-	l := []W{
-		u.labeled("App color", u.colorBtns()),
-		u.labeled("Light or dark", u.seg("theme", shadeNames, s.Theme, u.setShade)),
-		u.labeled("Background color", u.swatches("paper", papers, s.Paper, u.p.paper, func(v string) { s.Paper = v; u.look() })),
-		u.labeled("Text color", u.swatches("ink", inks, s.Ink, u.p.ink, func(v string) { s.Ink = v; u.look() })),
-	}
-	paper, ink := (&reader{u: u}).colors()
-	a, b := light(paper), light(ink)
-	if a, b = max(a, b), min(a, b); (s.Paper != "" || s.Ink != "") && (a+0.05)/(b+0.05) < 3 {
-		l = append(l, u.bad("These two colors are very close, so the text may be hard to read."))
-	}
-	mode := []W{u.seg("mode", []opt{{"scroll", "Scroll"}, {"pages", "Pages"}}, s.Mode, func(v string) { u.setMode(v, s.Cols) })}
-	width := u.labeled("Text width", u.slide("width", s.Width, 26, 80, 1, func(v float32) { s.Width = v; u.look() }))
-	if s.Mode == "pages" {
-		mode = append(mode, u.seg("cols", []opt{{"1", "One page"}, {"2", "Two pages"}}, strconv.Itoa(s.Cols), func(v string) { n, _ := strconv.Atoi(v); u.setMode("pages", n) }))
-		if s.Cols == 2 {
-			width = nil
-		}
-	}
-	return append(l, u.labeled("Reading", stack(7, mode...)),
-		u.labeled("Font", u.pick("font", readingFonts(), strings.Split(fontOf(s.Font), ",")[0], func(v string) { s.Font = v; u.look() })),
-		u.labeled(fmt.Sprintf("Text size: %.0f", s.Size), u.slide("size", s.Size, 13, 34, 1, func(v float32) { s.Size = v; u.look() })),
-		u.labeled(fmt.Sprintf("Line spacing: %.2f", s.Lead), u.slide("lead", s.Lead, 1.2, 2.4, 0.05, func(v float32) { s.Lead = v; u.look() })),
-		width,
-		u.check("marks", "Mark changed paragraphs in the margin", s.Marks, func(v bool) { s.Marks = v; u.save() }))
 }
 
 /* ---------- search ---------- */

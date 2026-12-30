@@ -62,7 +62,7 @@ func (u *ui) themeMenu() []entry {
 		p := paletteOf(o.v, u.set.Color)
 		l = append(l, entry{label: o.t, on: u.set.Theme == o.v, dot: mix(p.paper, p.ink, 60), do: func() { u.setShade(o.v) }})
 	}
-	return append(l, entry{}, entry{label: "Fonts and more…", do: func() { u.panelOr("look") }})
+	return append(l, entry{}, entry{label: "Font and colors…", do: func() { u.panelOr("look") }})
 }
 
 func (u *ui) colorBtns() W {
@@ -93,7 +93,7 @@ func (u *ui) sample() W {
 		paper, ink := (&reader{u: u}).colors()
 		return box(paper, u.p.line, 8, pad(14, 18, 14, 18, func(gtx C) D {
 			t := (&reader{u: u}).typeset(gtx, gtx.Constraints.Max.X, ink)
-			p := t.set(u.th.Shaper, &block{Align: text.Start, Spans: []span{{Text: "The rain had stopped before dawn. She folded the letter twice and put it back where she had found it."}}})
+			p := t.set(u.fo.sh, &block{Align: text.Start, Spans: []span{{Text: "The rain had stopped before dawn. She folded the letter twice and put it back where she had found it."}}})
 			p.call.Add(gtx.Ops)
 			return D{Size: image.Pt(gtx.Constraints.Max.X, p.size.Y)}
 		}))(gtx)
@@ -166,7 +166,7 @@ func (u *ui) colorBox(val string, start color.NRGBA, on func(string)) {
 	})
 }
 
-// panelBack closes a dialog that was opened from Appearance, and shows that
+// panelBack closes a dialog that was opened from Font and colors, and shows that
 // again when it was a dialog itself.
 func (u *ui) panelBack() func() {
 	if u.dlg != nil {

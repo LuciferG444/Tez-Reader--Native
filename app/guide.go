@@ -28,6 +28,14 @@ var guide = []guideItem{
 		"You see which chapters are new. Take out the ones you do not want, then press Add. Each one goes to its place by its number, so chapter 1 comes before chapter 11.",
 		"Chapters that you have already are not added twice. If an update from a file was wrong, Put the old version back undoes it.",
 	}, pics: [][2]string{{"gap", "The page of a novel whose first chapters are missing"}, {"update", "Choose a newer file, or paste a link"}, {"found", "The chapters that would be added"}}},
+	{title: "Add or replace a chapter by pasting", text: "For chapters that you copy yourself from a website or a document. Each one goes to its place by its number.", steps: []string{
+		"Open the page of the novel and press Paste chapters. It is also in the File menu and behind the three dots on a cover.",
+		"The number of the first missing chapter is there already. Copy the text of that chapter and paste it into the box.",
+		"Press Add chapter. The next missing number comes by itself. With chapters 1, 2, 3, 8 and 10, you are asked for 4, 5, 6, 7, then 9, then 11.",
+		"If the text starts with a line such as “Chapter 5: The Bell”, its number and title are taken from there. You can also change the number, or click one beside Missing.",
+		"To give a chapter other text, choose Replace a chapter, pick it and paste the new text. While you read, use File and then Replace this chapter.",
+		"Undo takes back the last chapter you added or replaced.",
+	}, pics: [][2]string{{"paste", "The first missing chapter, pasted in"}, {"replace", "Giving one chapter other text"}}},
 	{title: "Refine", text: "For book files that were made badly, for example with the whole novel in one piece and no table of contents. The original file is never changed.", steps: []string{
 		"Open the page of the novel and press Refine. It reads the text and looks for lines that are headings, such as “Chapter 12” or “Chapter 12: The Lamp”.",
 		"You get a list of what it found. Beside each name you see how that chapter starts, so you can check it.",
@@ -48,7 +56,13 @@ var guide = []guideItem{
 	{title: "Cover", text: "Gives a novel a new cover. Use your own picture, or let AI make one. Choose Cover with the three dots on the novel.", pics: [][2]string{{"cover", "Choosing or making a cover"}}},
 	{title: "Export", text: "Makes a new EPUB with your changes, translation, name fixes and pictures in it, to read on another device or app.", pics: [][2]string{{"menu", "Options on a novel’s page. The three dots on a cover open the same list"}}},
 	{title: "Be a Writer", text: "A place to write your own novels. Its button is at the top right of the library. It has a library of its own with a status for each novel, a contents page, footnotes, notes about characters, a name generator, pictures, and an AI editor whose changes you accept or refuse one by one. Focus, or F9, hides all but the page. Everything is saved while you type.", pics: [][2]string{{"write", "Writing a chapter"}}},
-	{title: "Look of the page", text: "Appearance changes the letters, their size, the colors of the page and text, and whether you scroll or turn pages. Theme, the small round icon at the top, changes the color of the whole app, light or dark.", pics: [][2]string{{"look", "Letters, size, colors and pages"}}},
+	{title: "Font", text: "Press Font at the top while you read. Choose a font from the list, where each one is written in its own letters, and set the size, thickness, line spacing, letter spacing, space between paragraphs, first line indent and alignment. The page changes while you move them. Add a font file puts a font of your own in the list, as a TTF, OTF or WOFF file. If it has separate files for bold and italic, choose them together. Back to normal undoes everything.", pics: [][2]string{{"font", "The font options beside the text"}}},
+	{title: "Bold and italic", text: "Some websites make a whole chapter bold by mistake. Tez Reader shows such a chapter normally.", steps: []string{
+		"To take all bold out of a novel, press Font while you read and choose Remove all under Bold text in this novel. Headings stay bold. Keep all shows the bold as it is in the file.",
+		"To make words bold or italic, select them and press B or I in the small bar. Press it again to take it off. The keys are Ctrl+B and Ctrl+I.",
+		"Undo changes, in the same bar, brings the paragraph back as it was.",
+	}, pics: [][2]string{{"bold", "B and I appear when you select words"}}},
+	{title: "Look of the page", text: "Font also has the colors of the page and text, and lets you choose whether you scroll or turn pages. Theme, the small round icon at the top, changes the color of the whole app, light or dark.", pics: [][2]string{{"look", "Pages and colors, below the font"}}},
 	{title: "Full screen", text: "Press F11, or use the button at the top right. The options hide while you read or write. Move the mouse to the top or scroll up, then click the small bar in the middle to get them back. F10 does the same.", pics: [][2]string{{"full", "The small bar in the top middle"}}},
 	{title: "Library folder", text: "All novels, notes and changes are ordinary files in one folder. Choose File, then Library folder, to open it or to move it. Copy it to keep a backup."},
 }

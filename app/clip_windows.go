@@ -19,24 +19,13 @@ import (
 // clipPicture gives the picture that was copied, or nothing. Text that was
 // copied together with a picture goes first, as it is what gets pasted then.
 func clipPicture() ([]byte, error) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	ok := uintptr(0)
-	for range 10 { // another program may hold it for a moment
-		if ok, _, _ = user32.NewProc("OpenClipboard").Call(0); ok != 0 {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+	done, err := openClip()
+	if err != nil {
+		return nil, err
 	}
-	if ok == 0 {
-		return nil, errors.New("another program is using the clipboard. Try again")
-	}
-	defer user32.NewProc("CloseClipboard").Call()
+	defer done()
 	const cfDIB, cfText, cfDrop = 8, 13, 15
-	has := func(f uintptr) bool {
-		r, _, _ := user32.NewProc("IsClipboardFormatAvailable").Call(f)
-		return r != 0
-	}
+	has, read := clipHas, clipRead
 	if has(cfText) {
 		return nil, nil
 	}
@@ -54,24 +43,6 @@ func clipPicture() ([]byte, error) {
 		}
 		return nil, nil
 	}
-	read := func(f uintptr) []byte {
-		h, _, _ := user32.NewProc("GetClipboardData").Call(f)
-		if h == 0 {
-			return nil
-		}
-		n, _, _ := kernel32.NewProc("GlobalSize").Call(h)
-		p, _, _ := kernel32.NewProc("GlobalLock").Call(h)
-		if p == 0 || n == 0 || n > 400<<20 {
-			return nil
-		}
-		defer kernel32.NewProc("GlobalUnlock").Call(h)
-		out := make([]byte, n)
-		var got uintptr
-		if windows.ReadProcessMemory(windows.CurrentProcess(), p, &out[0], n, &got) != nil {
-			return nil
-		}
-		return out[:got]
-	}
 	if f, _, _ := user32.NewProc("RegisterClipboardFormatW").Call(uintptr(unsafe.Pointer(wstr("PNG")))); f != 0 && has(f) {
 		if b := read(f); len(b) > 0 {
 			return b, nil
@@ -81,6 +52,63 @@ func clipPicture() ([]byte, error) {
 		return nil, nil
 	}
 	return fromDIB(read(cfDIB))
+}
+
+// openClip opens the clipboard. The caller must close it with what it returns.
+func openClip() (func(), error) {
+	runtime.LockOSThread()
+	for range 10 { // another program may hold it for a moment
+		if ok, _, _ := user32.NewProc("OpenClipboard").Call(0); ok != 0 {
+			return func() { user32.NewProc("CloseClipboard").Call(); runtime.UnlockOSThread() }, nil
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	runtime.UnlockOSThread()
+	return nil, errors.New("another program is using the clipboard. Try again")
+}
+
+func clipHas(f uintptr) bool {
+	r, _, _ := user32.NewProc("IsClipboardFormatAvailable").Call(f)
+	return r != 0
+}
+
+func clipRead(f uintptr) []byte {
+	h, _, _ := user32.NewProc("GetClipboardData").Call(f)
+	if h == 0 {
+		return nil
+	}
+	n, _, _ := kernel32.NewProc("GlobalSize").Call(h)
+	p, _, _ := kernel32.NewProc("GlobalLock").Call(h)
+	if p == 0 || n == 0 || n > 400<<20 {
+		return nil
+	}
+	defer kernel32.NewProc("GlobalUnlock").Call(h)
+	out := make([]byte, n)
+	var got uintptr
+	if windows.ReadProcessMemory(windows.CurrentProcess(), p, &out[0], n, &got) != nil {
+		return nil
+	}
+	return out[:got]
+}
+
+// clipHTML gives the copied text as a web page, when a browser or an editor
+// copied it so and its words are the ones that were pasted.
+func clipHTML(pasted string) string {
+	done, err := openClip()
+	if err != nil {
+		return ""
+	}
+	defer done()
+	const cfText = 13
+	words := func(s string) string { return strings.Join(strings.Fields(strings.TrimRight(s, "\x00")), " ") }
+	if b := clipRead(cfText); len(b) < 2 || words(windows.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(&b[0])), len(b)/2))) != words(pasted) {
+		return ""
+	}
+	f, _, _ := user32.NewProc("RegisterClipboardFormatW").Call(uintptr(unsafe.Pointer(wstr("HTML Format"))))
+	if f == 0 || !clipHas(f) {
+		return ""
+	}
+	return clipFragment(clipRead(f))
 }
 
 // fromDIB makes a PNG of a picture as Windows keeps it in memory, which is a

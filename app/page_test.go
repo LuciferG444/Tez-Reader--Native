@@ -25,6 +25,14 @@ func TestParsePage(t *testing.T) {
 	}
 }
 
+// The engine takes bold off a paragraph with a style.
+func TestParsePlain(t *testing.T) {
+	b := parsePage(`<strong><p data-b="0" style="font-weight:normal;font-style:normal">a <b>b</b> <i>c</i></p><p data-b="1" style="font-weight: 700">d</p></strong>`)
+	if b[0].inline() != "a <b>b</b> <i>c</i>" || b[1].inline() != "<b>d</b>" {
+		t.Fatal(b[0].inline(), b[1].inline())
+	}
+}
+
 func shaper() *text.Shaper { return text.NewShaper(text.WithCollection(fonts())) }
 
 // Every rune of a paragraph must be found on exactly one line, whichever way

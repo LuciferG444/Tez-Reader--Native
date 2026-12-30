@@ -1209,7 +1209,8 @@ func (w *writer) paper(gtx C) D {
 		width = min(width, room-2*(side+edge))
 	}
 	width = max(gtx.Dp(120), width)
-	set := typeset{Face: fontOf(u.set.Font), Size: float32(gtx.Sp(unit.Sp(u.set.WSize))), Lead: u.set.Lead, Width: width, Ink: u.p.ink, Link: u.p.accent, Cut: u.p.err, Edit: true}
+	set := u.textSet(float32(gtx.Sp(unit.Sp(u.set.WSize))), width, u.p.ink, u.p.accent)
+	set.Cut, set.Edit = u.p.err, true
 	if e.calm {
 		side = 0
 	}
@@ -1265,8 +1266,10 @@ func (w *writer) titleField(gtx C, left, width int) int {
 			hint = "Chapter " + strconv.Itoa(i+1)
 		}
 	}
-	s := material.Editor(u.th, ed, hint)
-	s.Font = typeset{Face: fontOf(u.set.Font)}.font(look{Bold: true})
+	th := *u.th
+	th.Shaper = u.fo.sh // it knows the font of the novel
+	s := material.Editor(&th, ed, hint)
+	s.Font = u.textSet(0, 0, u.p.ink, u.p.ink).font(look{Bold: true})
 	s.TextSize = unit.Sp(u.set.WSize * 1.6)
 	s.Color, s.HintColor, s.SelectionColor = u.p.ink, alpha(u.p.dim, 150), alpha(u.p.accent, 90)
 	gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Dp(200))}
