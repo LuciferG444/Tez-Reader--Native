@@ -21,6 +21,13 @@ func (c tc) keep(path string) string {
 	var o struct{ Book store.Entry }
 	c.must("/api/open", M{"path": path}, &o)
 	c.s.copies.Wait()
+	c.t.Cleanup(func() { // before the folder of the book goes, or Windows keeps it
+		c.s.mu.Lock()
+		defer c.s.mu.Unlock()
+		for _, b := range c.s.open {
+			b.Close()
+		}
+	})
 	return o.Book.ID
 }
 
