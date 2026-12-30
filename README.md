@@ -12,15 +12,16 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 
 ### Reading
 - Opens **EPUB** and **PDF** files, and **ZIP** files that hold books. You can also drop a file on the window.
-- Gets a novel **from a link**: paste the address of its page on a website, check the chapter list, and it becomes a book in your library. You can read while the rest comes in.
-- Looks for **new chapters** twice a day while it is open, or when you ask, and adds them at the end. Your place, notes, edits and name fixes stay.
-- **Updates a novel** that is not complete, from a newer EPUB, PDF or ZIP, or from a link. You see which chapters are new, they go to their right place, also in the middle, and everything you did in the novel stays. An update from a file can be undone.
+- Gets a novel **from a link**: paste the address of its page on a website, check the chapter list, and it becomes a book in your library. You can read while the rest comes in. It understands many kinds of sites, also ones that have no chapter list or load their chapters in the background.
+- Looks for **new chapters** twice a day while it is open, or when you ask, and adds them. Your place, notes, edits and name fixes stay.
+- **Updates a novel** that is not complete, from a newer EPUB, PDF or ZIP, or from a link. You see which chapters are new, they go to their right place, at the start, in the middle or at the end, and everything you did in the novel stays. An update from a file can be undone. The page of a novel says when chapters are missing, such as "Chapters 1 to 10 are missing".
 - PDF novels are turned into normal flowing text with chapters.
 - Each novel has its own page with its cover, summary, progress and chapters.
 - The whole app comes in **blue, green or red**, each from light to black. The round sign at the top right changes it. The page can also have any background and text color.
 - Eight fonts, and your own text size, line spacing and width.
 - Search inside a novel, bookmarks, and notes on selected words.
 - It opens each novel where you stopped.
+- **Help** explains every feature, with steps and pictures. You can search it.
 - Read by scrolling, or **turn pages** with one page or two side by side. Settings, Appearance has the choice.
 - In **full screen** (the button at the top right, or `F11`) the options hide while you read or write. Move the mouse to the top or scroll up, and a small bar in the top middle brings them back. The page moves down for them, so they cover no text.
 
@@ -32,7 +33,7 @@ This is the native edition of [Tez Reader](https://github.com/LuciferG444/Tez-Re
 - Replace a wrong name or word everywhere in one novel, or in all novels, and see the changes before you save.
 - The app lists the names it finds in a novel and points out similar spellings that may be the same person.
 - Edit any paragraph by hand.
-- **Refine** a novel: change its title, author, summary and cover, and tidy its text and chapters.
+- **Refine** a novel: change its title, author, summary and cover, and find the chapters of a book that has no table of contents. Each one then starts on a new page.
 - **Remove watermarks**, the lines that websites put into a text. The app points out lines that look like one.
 - A switch at the top goes between **Original** and your **Translated** or **Edited** text.
 

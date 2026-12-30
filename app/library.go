@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"net/url"
 	"path"
 	"slices"
@@ -179,6 +180,7 @@ type opened struct {
 	Path   string       `json:"path"`
 	Web    *webView     `json:"web"`
 	Shift  int          `json:"shift"` // see place
+	Gap    string       `json:"gap"`   // which chapters seem to be missing
 
 	Summary    string `json:"summary"`
 	OwnSummary bool   `json:"ownSummary"`
@@ -440,6 +442,9 @@ func (u *ui) bookCell(b store.Entry) W {
 	return func(gtx C) D {
 		st, p := statusOf(b), percent(b)
 		where := fmt.Sprintf("Chapter %s of %s, %d%%", number(b.Progress.Ch+1), number(b.Chapters), p)
+		if b.Chapters == 1 { // one file, with any number of chapters in it
+			where = fmt.Sprintf("%d%% read", p)
+		}
 		if st == "plan" && p == 0 {
 			where = plural(b.Chapters, "chapter")
 		}
@@ -574,7 +579,13 @@ func (ps *pictures) get(src string) *picture {
 	bge(ps.u, func() (image.Image, error) {
 		slots <- struct{}{}
 		defer func() { <-slots }()
-		b, err := ask(context.Background(), ps.u.h, "GET", (&url.URL{Path: src}).EscapedPath(), nil)
+		var b []byte
+		var err error
+		if name := strings.TrimPrefix(src, "/"); strings.HasPrefix(name, "help/") {
+			b, err = helpFiles.ReadFile(name)
+		} else {
+			b, err = ask(context.Background(), ps.u.h, "GET", (&url.URL{Path: src}).EscapedPath(), nil)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -599,9 +610,12 @@ func decode(b []byte) (image.Image, error) {
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > 80_000_000 {
 		return nil, fmt.Errorf("the picture is too large")
 	}
-	m, _, err := image.Decode(bytes.NewReader(b))
+	m, kind, err := image.Decode(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
+	}
+	if kind == "webp" {
+		fullRange(m)
 	}
 	w, h := cfg.Width, cfg.Height
 	if s := max(w, h); s > maxSide {
@@ -610,6 +624,32 @@ func decode(b []byte) (image.Image, error) {
 	out := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.ApproxBiLinear.Scale(out, out.Bounds(), m, m.Bounds(), draw.Src, nil)
 	return out, nil
+}
+
+// fullRange repairs the colors of a WebP picture. WebP keeps black at 16 and
+// white at 235, but the decoder hands them over as if they ran from 0 to 255.
+func fullRange(m image.Image) {
+	var c *image.YCbCr
+	switch m := m.(type) {
+	case *image.YCbCr:
+		c = m
+	case *image.NYCbCrA:
+		c = &m.YCbCr
+	default:
+		return
+	}
+	stretch := func(p []byte, from, span, to float64) {
+		var t [256]byte
+		for i := range t {
+			t[i] = byte(max(0, min(255, math.Round((float64(i)-from)*255/span+to))))
+		}
+		for i, v := range p {
+			p[i] = t[v]
+		}
+	}
+	stretch(c.Y, 16, 219, 0)
+	stretch(c.Cb, 128, 224, 128)
+	stretch(c.Cr, 128, 224, 128)
 }
 
 // drawFit scales a picture into a box. With cut it fills the box.

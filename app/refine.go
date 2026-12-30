@@ -395,7 +395,7 @@ func (u *ui) refineShow(id string, v refineView, op_ *opened, found bool, pics [
 	})
 	d := u.dlg
 	d.head = func() W {
-		return stack(12, u.h2("Refine this novel"), u.seg("rf/tab", []opt{{"toc", "Chapters"}, {"cover", "Title and cover"}, {"about", "Summary"}}, tab, func(t string) { tab = t; delete(u.lists, "dialog") }))
+		return stack(12, ends(u.h2("Refine this novel"), u.btn("rf/how", "How this works", B{look: linkB}, func() { u.guideBox("Refine") })), u.seg("rf/tab", []opt{{"toc", "Chapters"}, {"cover", "Title and cover"}, {"about", "Summary"}}, tab, func(t string) { tab = t; delete(u.lists, "dialog") }))
 	}
 	d.foot = func() W {
 		var err W

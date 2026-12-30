@@ -72,13 +72,13 @@ jobs:
           **What it does**
 
           - Opens EPUB and PDF novels, and gets a novel from a link. New chapters are added when they come out
-          - Updates a novel that is not complete, from a newer file or a link, and keeps your place, notes, fixes and translations
-          - Explains every feature under Help
+          - Says which chapters of a novel are missing, adds them from a newer file or a link, and keeps your place, notes, fixes and translations
+          - Explains every feature under Help, with steps and pictures
           - Fixes names and words across a whole novel, and translates with your own AI tools
           - Reads aloud offline, with a voice for each character
           - Gives any novel a cover: your own picture, or one that AI makes
           - Be a Writer: write your own novels, with a contents page for each one, and save them as EPUB
-          - Tidies a novel up with Refine, and removes watermarks and translations
+          - Finds the chapters of a badly made book with Refine, starts each on a new page, and removes watermarks and translations
           - Puts pictures of scenes and characters into the text, drawn by AI or your own
           - Comes in blue, green or red, each from light to black
           - Scrolls, or turns pages with one page or two side by side

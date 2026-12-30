@@ -242,12 +242,12 @@ func (r *reader) flip(d int) {
 	g.goal, g.stay = nil, false
 	switch to := g.first + d*max(1, g.n); {
 	case to >= len(g.cols):
-		r.load(r.ch+1, dest{})
+		r.onward()
 	case to < 0:
 		if g.first > 0 {
 			g.first = 0
-		} else if r.ch > 0 {
-			r.load(r.ch-1, dest{end: true})
+		} else {
+			r.back()
 		}
 	default:
 		g.first = to

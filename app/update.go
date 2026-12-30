@@ -66,7 +66,9 @@ func (u *ui) updateBox(id string) {
 		r.flush() // the place moves along when a chapter goes before it
 	}
 	u.show(600, nil, func() []W { return u.updateBody(s) })
-	u.dlg.head = func() W { return u.h2("Update novel") }
+	u.dlg.head = func() W {
+		return ends(u.h2("Update novel"), u.btn("up/how", "How this works", B{look: linkB}, func() { u.guideBox("Update novel") }))
+	}
 	u.dlg.foot = func() W { return u.updateFoot(s) }
 	u.dlg.file = func(p string) { s.link = false; u.updateLook(s, "/api/update/file", obj{"b": id, "path": p}, p) }
 	u.dlg.gone = func() { s.try++ }
@@ -92,7 +94,7 @@ func (u *ui) updateLook(s *updater, route string, q obj, name string) {
 		}
 		s.found, s.pick, s.replace = v, map[int]bool{}, false
 		for i, c := range v.List {
-			if c.State == "new" && v.Doubt == "" {
+			if c.State == "new" && v.Doubt == "" || v.Walk && i == 0 {
 				s.pick[i] = true
 			}
 		}
@@ -131,7 +133,7 @@ func (u *ui) updateBody(s *updater) []W {
 		return b
 	}
 	if s.link {
-		l = append(l, u.note("Paste the address of the novel's page, the one that lists its chapters. After this, new chapters are added from there when they come out."),
+		l = append(l, u.note("Paste the address of the novel's page, the one that lists its chapters, or of the first chapter you need. After this, new chapters are added from there when they come out."),
 			ends(u.field("up/url", F{hint: "https://…", enter: func() { u.updateLink(s) }}), u.btn("up/find", "Find new chapters", look(B{}), func() { u.updateLink(s) })))
 	} else {
 		label := "Choose file…"
@@ -171,7 +173,7 @@ func (u *ui) updateList(s *updater) []W {
 		name = s.name
 	}
 	if f.Walk {
-		return []W{u.text("From "+f.Host, T{bold: true}), u.note(f.Host + " does not show a full list, so the chapters are followed one by one from this one.")}
+		return []W{u.text("From "+f.Host, T{bold: true}), u.note(f.Host + " does not show a full list, so the chapters are followed one by one from this one. The ones you have already are skipped, and the others go to their place.")}
 	}
 	have := fmt.Sprintf("%s, and you already have %s of them.", plural(f.Chapters, "chapter"), number(f.Have))
 	if f.Doubt != "" {
@@ -244,7 +246,7 @@ func (u *ui) updateFoot(s *updater) W {
 		later := s.link && f.count("new") == 0 && f.Have > 0
 		switch {
 		case f.Walk:
-			label = "Add chapters from here on"
+			label = "Get the missing chapters"
 		case n > 0:
 			label = "Add " + plural(n, "chapter")
 		case s.replace:

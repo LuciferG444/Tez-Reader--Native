@@ -65,6 +65,7 @@ type prefs struct {
 	WWidth     float32                      `json:"wWidth"`
 	NoList     bool                         `json:"wNoList"`
 	Author     string                       `json:"wAuthor"`
+	Gaps       map[string]string            `json:"gaps"` // notices about missing chapters that were closed
 	W, H       int
 }
 
@@ -503,8 +504,23 @@ func (u *ui) menuBar() W {
 	}
 }
 
+// novelID is the novel on screen, or "".
+func (u *ui) novelID() string {
+	switch {
+	case u.w != nil:
+	case u.r != nil:
+		return u.r.book.ID
+	case u.nv != nil:
+		return u.nv.v.Book.ID
+	}
+	return ""
+}
+
 func (u *ui) fileMenu() []entry {
 	l := []entry{{label: "Open book…", key: "Ctrl+O", do: u.pickBook}, {label: "Novel from a link…", do: func() { u.linkBox("") }}}
+	if id := u.novelID(); id != "" {
+		l = append(l, entry{label: "Update this novel…", do: func() { u.updateBox(id) }})
+	}
 	if len(u.lib.web) > 0 {
 		l = append(l, entry{label: "Check all for new chapters", do: u.webAll})
 	}
@@ -544,7 +560,7 @@ func (u *ui) setMenu() []entry {
 }
 
 func (u *ui) helpMenu() []entry {
-	return []entry{{label: "Keyboard shortcuts", key: "F1", do: u.keysBox}, {label: "What everything does", do: u.guideBox}, {}, {label: "About", do: u.aboutBox}}
+	return []entry{{label: "Keyboard shortcuts", key: "F1", do: u.keysBox}, {label: "What everything does", do: func() { u.guideBox("") }}, {}, {label: "About", do: u.aboutBox}}
 }
 
 // panelOr opens a panel beside the page, or the same content as a dialog when

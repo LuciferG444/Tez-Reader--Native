@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image"
+	"maps"
 	"strings"
 
 	"gioui.org/io/key"
@@ -324,7 +325,7 @@ func (u *ui) novelTop(n *novel, b store.Entry, count, now int, started bool) W {
 		}
 		about := stack(10, stack(4, u.text(b.Title, T{size: 27, bold: true, serif: true}), by),
 			flow(14, u.text(name, T{size: 13, color: u.p.accent, bold: true}), u.text(where, T{size: 13, color: u.p.dim}), stars), bar,
-			flow(8, u.btn("nv/go", label, B{look: mainB}, func() { n.read(u, nil, 0) }), again, u.btn("nv/edit", "Edit details", B{}, func() { u.details(b.ID) }), u.btn("nv/refine", "Refine", B{}, func() { u.refineBox(b.ID) }), u.btn("nv/update", "Update", B{}, func() { u.updateBox(b.ID) })),
+			flow(8, u.btn("nv/go", label, B{look: mainB}, func() { n.read(u, nil, 0) }), again, u.btn("nv/edit", "Edit details", B{}, func() { u.details(b.ID) }), u.btn("nv/refine", "Refine", B{}, func() { u.refineBox(b.ID) }), u.btn("nv/update", "Update novel", B{}, func() { u.updateBox(b.ID) })), u.gap(v),
 			u.webLine("nv/web", b.ID), pad(12, 0, 0, 0, u.summary(n, v)), note)
 		return pad(28, 0, 0, 0, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx, layout.Rigid(func(gtx C) D {
@@ -333,6 +334,23 @@ func (u *ui) novelTop(n *novel, b store.Entry, count, now int, started bool) W {
 			}), layout.Rigid(func(C) D { return D{Size: image.Pt(gap, 0)} }), layout.Flexed(1, about))
 		})(gtx)
 	}
+}
+
+// gap says which chapters are missing, until the person closes it.
+func (u *ui) gap(v *opened) W {
+	id, g := v.Book.ID, v.Gap
+	if g == "" || u.set.Gaps[id] == g {
+		return nil
+	}
+	return box(u.p.tint, u.p.line, 6, pad(6, 8, 6, 12, ends(u.text(g+".", T{}), u.btn("nv/gap", "Add them", B{look: mainB, small: true}, func() { u.updateBox(id) }), u.btn("nv/gapno", "Do not show this again", B{look: quiet, small: true, icon: u.cross()}, func() {
+		m := maps.Clone(u.set.Gaps)
+		if m == nil {
+			m = map[string]string{}
+		}
+		m[id] = g
+		u.set.Gaps = m
+		u.save()
+	}))))
 }
 
 func (u *ui) summary(n *novel, v *opened) W {

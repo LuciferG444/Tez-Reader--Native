@@ -610,6 +610,18 @@ func (n *narrator) pageShown(ch int, to dest) {
 	n.start(ch, to.block)
 }
 
+// partShown does the same for a chapter in the same file.
+func (n *narrator) partShown(ch, block int) {
+	if !n.on || n.ch != ch {
+		return
+	}
+	if n.paused {
+		n.stop()
+		return
+	}
+	n.start(ch, max(block, 0))
+}
+
 /* ---------- speaking ---------- */
 
 // clip gives the sound of a piece. The next ones are made early, so there is
@@ -761,7 +773,10 @@ func (n *narrator) follow() {
 			return
 		}
 	}
-	if i := r.find(b); i >= 0 {
+	if k := r.partAt(b); k != r.part {
+		r.showPart(dest{block: b})
+		n.u.wake()
+	} else if i := r.find(b); i >= 0 {
 		r.go_(i)
 		r.list.Position.Offset = -r.view.Y / 5
 		n.u.wake()

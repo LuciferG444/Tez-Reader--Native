@@ -32,6 +32,7 @@ type chapter struct {
 	src    string // "ai" when a translation or another AI edit is on the page
 	cum    []int  // characters before each block
 	total  int
+	end    int // characters up to the end of the part on the page
 }
 
 type chKey struct {
@@ -78,7 +79,10 @@ type reader struct {
 	src      string
 
 	ch    int
-	cur   *chapter
+	cur   *chapter // what is on the page
+	full  *chapter // all of the file it is from
+	parts []int
+	part  int
 	err   string
 	token int
 	cache map[chKey]*chapter
@@ -247,9 +251,9 @@ func (r *reader) load(ch int, to dest) {
 }
 
 func (r *reader) show(k chKey, c *chapter, to dest) {
-	r.ch, r.cur, r.err = k.ch, r.withArt(k, c), ""
-	r.clear()
-	r.hasSel, r.tools, r.pop, r.dragging = false, false, nil, false
+	r.ch, r.full, r.err = k.ch, r.withArt(k, c), ""
+	r.setParts()
+	r.cut(r.partFor(to))
 	if c.src != "" {
 		r.src = c.src
 	}
@@ -381,11 +385,9 @@ func (r *reader) turn(d int) {
 	case r.paged():
 		r.flip(d)
 	case d > 0 && r.atEnd():
-		r.load(r.ch+1, dest{})
+		r.onward()
 	case d < 0 && r.atTop():
-		if r.ch > 0 {
-			r.load(r.ch-1, dest{end: true})
-		}
+		r.back()
 	default:
 		r.scroll(d * (r.view.Y - int(r.set.Size*r.set.Lead*1.5)))
 	}
@@ -419,13 +421,15 @@ func (r *reader) titleOf(ch, block int) string {
 func (r *reader) chapterBy(d int) {
 	i := r.tocAt(r.ch, r.at)
 	if n := i + d; n >= 0 && n < len(r.toc) && r.toc[n].Ch == r.ch && (r.toc[n].Block > 0 || i >= 0 && r.toc[i].Block > 0) {
-		if k := r.find(r.toc[n].Block); k >= 0 {
-			r.go_(k)
+		if r.cur != nil {
+			r.showPart(dest{block: r.toc[n].Block})
+			r.u.nar.partShown(r.ch, r.toc[n].Block)
 		}
 		return
 	}
-	if d < 0 && i >= 0 && r.toc[i].Block > 0 {
-		r.goTop()
+	if d < 0 && i >= 0 && r.toc[i].Block > 0 && r.cur != nil {
+		r.showPart(dest{})
+		r.u.nar.partShown(r.ch, 0)
 		return
 	}
 	r.load(r.ch+d, dest{})
@@ -445,7 +449,9 @@ func (r *reader) moved() {
 		}
 	}
 	f := 1.0
-	if !r.atEnd() && r.cur.total > 0 {
+	if r.atEnd() && r.cur.total > 0 {
+		f = float64(r.cur.end) / float64(r.cur.total)
+	} else if r.cur.total > 0 {
 		f = float64(r.cur.cum[i]) / float64(r.cur.total)
 		for _, v := range r.vis {
 			if v.i == i && v.r.Dy() > 0 && v.r.Min.Y < v.c.Min.Y {
@@ -975,7 +981,7 @@ func (r *reader) canSwitch() bool {
 func (r *reader) togglePanel(n string) {
 	r.u.top.open = false
 	if r.panel == n {
-		r.panel = ""
+		r.panel, r.u.blur = "", true
 		return
 	}
 	r.panel = n
@@ -1101,9 +1107,20 @@ func (r *reader) track(gtx C) D {
 			break
 		}
 		if e, ok := e.(pointer.Event); ok && e.Buttons == pointer.ButtonPrimary && w > 0 {
-			ch := max(0, min(r.book.Chapters-1, int(e.Position.X/float32(w)*float32(r.book.Chapters))))
+			f := e.Position.X / float32(w) * float32(r.book.Chapters)
+			ch := max(0, min(r.book.Chapters-1, int(f)))
 			gtx.Execute(op.InvalidateCmd{})
-			u.later(func() { r.load(ch, dest{}) })
+			u.later(func() {
+				if ch == r.ch && r.cur != nil && len(r.parts) > 1 { // to a chapter in the same file
+					k := 0
+					for k+1 < len(r.parts) && float32(r.full.cum[r.parts[k+1]]) <= (f-float32(ch))*float32(r.full.total) {
+						k++
+					}
+					r.step(k, dest{})
+					return
+				}
+				r.load(ch, dest{})
+			})
 		}
 	}
 	s := image.Pt(w, gtx.Dp(24))
@@ -1119,11 +1136,15 @@ func (r *reader) foot(gtx C) D {
 	u := r.u
 	fill(gtx.Ops, u.p.paper, image.Pt(gtx.Constraints.Max.X, gtx.Dp(38)))
 	i := r.tocAt(r.ch, r.at)
+	at, of := r.ch+1, r.book.Chapters
+	if len(r.parts) > 1 && len(r.toc) > of {
+		at, of = max(i, 0)+1, len(r.toc)
+	}
 	return pad(3, 8, 3, 8, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(u.btn("foot/prev", "‹ Previous", B{look: quiet, off: r.ch == 0 && i < 1}, func() { r.chapterBy(-1) })),
 			layout.Flexed(1, pad(0, 14, 0, 14, r.track)),
-			layout.Rigid(u.text(fmt.Sprintf("%s / %s  ·  %.1f%%", number(r.ch+1), number(r.book.Chapters), r.frac*100), T{size: 13, color: u.p.dim})),
+			layout.Rigid(u.text(fmt.Sprintf("%s / %s  ·  %.1f%%", number(at), number(of), r.frac*100), T{size: 13, color: u.p.dim})),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(u.btn("foot/next", "Next ›", B{look: quiet, off: r.ch >= r.book.Chapters-1 && i >= len(r.toc)-1}, func() { r.chapterBy(1) })))
 	})(gtx)
@@ -1164,8 +1185,9 @@ func (r *reader) tocView(gtx C) D {
 			return u.tocRow(fmt.Sprintf("toc/%d", rows[i]), t.Title, ind, rows[i] == now, r.edited[t.Ch] && !r.orig, func() {
 				u.blur = true // the keys go to the page again
 				if t.Ch == r.ch && r.cur != nil {
-					if k := r.find(t.Block); k >= 0 && t.Block > 0 {
-						r.go_(k)
+					if t.Block > 0 {
+						r.showPart(dest{block: t.Block})
+						r.u.nar.partShown(r.ch, t.Block)
 						return
 					}
 				}
@@ -1344,7 +1366,7 @@ func (r *reader) head(gtx C, left, w int) int {
 	y := gtx.Dp(26)
 	for k := range r.marks {
 		m := r.marks[k]
-		if m.Ch != r.ch || m.Block >= 0 {
+		if m.Ch != r.ch || m.Block >= 0 || r.part > 0 {
 			continue
 		}
 		u := r.u
@@ -1364,8 +1386,8 @@ func (r *reader) head(gtx C, left, w int) int {
 }
 
 func (r *reader) tail(gtx C, left, w int) int {
-	b := r.u.btn("page/next", "Next chapter", B{look: mainB}, func() { r.load(r.ch+1, dest{}) })
-	if r.ch >= r.book.Chapters-1 {
+	b := r.u.btn("page/next", "Next chapter", B{look: mainB}, r.onward)
+	if !r.more() {
 		if b = r.u.webLine("page/web", r.book.ID); b == nil {
 			return gtx.Dp(90)
 		}
