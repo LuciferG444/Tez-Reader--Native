@@ -177,6 +177,9 @@ func (s *Store) Undo(id string) (Shift, error) {
 }
 
 func moveProgress(p *Progress, h Shift, was int) {
+	if *p == (Progress{}) {
+		return // not started: it still begins with the first chapter, also a new one
+	}
 	in := min(max(p.Frac*float64(was)-float64(p.Ch), 0), 1)
 	if to := h.At(p.Ch); to >= 0 {
 		p.Ch = to

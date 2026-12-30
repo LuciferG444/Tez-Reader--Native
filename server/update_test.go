@@ -364,3 +364,19 @@ func TestUpdateOpenFirstFileAgain(t *testing.T) {
 	want(t, "chapters after removing it", o.Book.Chapters, 8)
 	want(t, "text after removing it", c.numbers(id), upTo(1, 8))
 }
+
+// A novel that nobody has started yet begins with its new first chapter.
+func TestUpdateNotStarted(t *testing.T) {
+	d := t.TempDir()
+	c := webServer(t, filepath.Join(d, "data"), filepath.Join(d, "lib"))
+	var o struct{ Book store.Entry }
+	c.must("/api/open", M{"path": tale(t, "old.epub", "Long Road", upTo(11, 30)...)}, &o)
+	id := o.Book.ID
+	c.s.copies.Wait()
+	var u updAnswer
+	c.must("/api/update/file", M{"b": id, "path": tale(t, "new.epub", "Long Road", upTo(1, 30)...)}, &u)
+	c.must("/api/update/apply", M{"b": id, "add": u.fresh()}, nil)
+	want(t, "chapters", c.numbers(id), upTo(1, 30))
+	e, _ := c.s.St.Get(id)
+	want(t, "place", e.Progress, store.Progress{})
+}
